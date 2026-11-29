@@ -1,12 +1,12 @@
 import Link from "next/link";
 import { readBackend } from "@/server/http/backend-client";
 import { requirePageSession } from "@/server/http/page-session";
-import { ChangeCustomerPassword, CustomerProfileCard, type CustomerAccount } from "@/ui/customer-profile";
+import { ChangeCustomerPassword, CustomerProfileCard, CustomerProfileIdentity, type CustomerAccount } from "@/ui/customer-profile";
 import { Icon } from "@/ui/icons";
 import { Logout } from "@/ui/logout";
 
 const sections = [
-  { id: "profile", label: "Profile", href: "/profile", icon: "user" },
+  { id: "profile", label: "Profile info", href: "/profile", icon: "user" },
   { id: "security", label: "Password and security", href: "/profile?section=security", icon: "lock" },
 ] as const;
 
@@ -18,6 +18,7 @@ export default async function CustomerProfilePage({ searchParams }: { searchPara
 
   return <main className="account-page">
     <h1>My account</h1>
+    <CustomerProfileIdentity profile={profile} csrfToken={session.csrfToken} />
     <div className="account-layout">
       <aside className="account-sidebar">
         <nav className="account-nav" aria-label="Account">

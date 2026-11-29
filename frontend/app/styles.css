@@ -100,8 +100,20 @@ button:disabled { opacity: .62; cursor: not-allowed; }
 .account-nav a { display: flex; gap: .6rem; align-items: center; min-height: 44px; padding: .55rem .7rem; border-radius: .65rem; font-weight: 650; font-size: .9rem; text-decoration: none; }
 .account-nav a:hover { background: var(--soft); }
 .account-nav a[aria-current="page"] { color: var(--paper); background: var(--ink); }
-.account-sidebar > button { justify-self: start; }
+.account-sidebar > button { justify-self: stretch; width: 100%; }
+.account-sidebar > button.button-quiet { background: var(--accent); color: var(--ink); border-color: var(--accent); }
+.account-sidebar > button.button-quiet:hover:not(:disabled) { background: var(--blush); border-color: var(--ink); }
 .account-panel { min-width: 0; }
+.account-identity { display: flex; flex-direction: column; align-items: center; gap: .2rem; margin-block: 1.25rem; padding: clamp(1.5rem, 4vw, 2.25rem); background: var(--blush); text-align: center; }
+.account-identity > h2 { max-width: 100%; margin: .25rem 0 0; overflow-wrap: anywhere; }
+.account-identity > .account-username { max-width: 100%; margin: 0; color: var(--muted); overflow-wrap: anywhere; }
+.account-identity .profile-avatar { background: var(--paper); box-shadow: 0 0 0 5px var(--paper); }
+.account-avatar-button { position: relative; padding: 0; margin-block-end: .45rem; border: 0; border-radius: 50%; background: transparent; color: var(--ink); }
+.account-avatar-button:hover:not(:disabled) { background: transparent; box-shadow: 0 0 0 7px var(--accent); }
+.account-avatar-edit { position: absolute; right: 0; bottom: 0; display: grid; place-items: center; width: 2rem; height: 2rem; border: 2px solid var(--paper); border-radius: 50%; background: var(--ink); color: var(--paper); }
+.account-photo-status { color: var(--muted); font-size: .875rem; }
+.account-photo-status:empty { display: none; }
+.account-remove-photo { margin-top: .5rem; font-size: .875rem; }
 .account-panel > p { margin-top: .75rem; color: var(--muted); }
 .account-panel-heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; }
 .account-edit-button { width: 44px; padding: 0; }

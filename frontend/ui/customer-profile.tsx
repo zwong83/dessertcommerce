@@ -6,7 +6,6 @@ import type { components } from "@/contracts/customer-auth-v1";
 import { authRequest } from "./auth-api";
 import { meetsPasswordRules, PasswordChecklist, usernamePattern } from "./customer-password-policy";
 import { ErrorMessage } from "./error-message";
-import { FileUpload } from "./file-upload";
 import { Icon } from "./icons";
 import { PasswordField } from "./password-field";
 
@@ -45,13 +44,66 @@ function encodeAvatar(file: File): Promise<{ mediaType: string; data: string }> 
   });
 }
 
+export function CustomerProfileIdentity({ profile, csrfToken }: { profile: CustomerAccount; csrfToken: string }) {
+  const router = useRouter();
+  const fileInput = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+
+  async function updatePhoto(file: File | null) {
+    setError("");
+    setMessage("");
+    if (file && (!avatarTypes.includes(file.type) || file.size === 0 || file.size > maxAvatarBytes)) {
+      setError("Choose a JPEG, PNG or WebP image up to 2 MB.");
+      return;
+    }
+    if (!profile.displayName) {
+      setError("Add a display name in Profile info before changing your picture.");
+      return;
+    }
+    setBusy(true);
+    try {
+      await authRequest<CustomerAccount>(accountPath, {
+        displayName: profile.displayName, avatar: file ? await encodeAvatar(file) : null,
+      }, { method: "PUT", csrfToken });
+      setMessage(file ? "Profile picture saved." : "Profile picture removed.");
+      router.refresh();
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not save your profile picture.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="surface account-identity" aria-label="Your profile">
+    <button type="button" className="account-avatar-button" aria-label="Change profile picture"
+      aria-busy={busy} disabled={busy} onClick={() => fileInput.current?.click()}>
+      <ProfileAvatar version={profile.avatarVersion} name={profile.displayName} />
+      <span className="account-avatar-edit" aria-hidden="true"><Icon name="edit" size={16} /></span>
+    </button>
+    <input ref={fileInput} type="file" accept={avatarTypes.join(",")} hidden disabled={busy}
+      aria-label="Choose profile picture" onChange={event => {
+        const file = event.currentTarget.files?.[0];
+        event.currentTarget.value = "";
+        if (file) void updatePhoto(file);
+      }} />
+    <h2>{profile.displayName ?? "Your profile"}</h2>
+    <p className="account-username">{profile.username ? "@" + profile.username : "Username not set"}</p>
+    {profile.avatarVersion && <button type="button" className="button-quiet account-remove-photo" disabled={busy}
+      onClick={() => void updatePhoto(null)}>Remove picture</button>}
+    <p className="account-photo-status" role="status">{busy ? "Saving picture…" : message}</p>
+    {error && <ErrorMessage>{error}</ErrorMessage>}
+  </section>;
+}
+
 export function CustomerProfileCard({ initialProfile, csrfToken, startEditing = false }: {
   initialProfile: CustomerAccount;
   csrfToken: string;
   startEditing?: boolean;
 }) {
   const router = useRouter();
-  const [profile, setProfile] = useState(initialProfile);
+  const profile = initialProfile;
   const [editing, setEditing] = useState(startEditing);
   const [saved, setSaved] = useState(false);
   const editButton = useRef<HTMLButtonElement>(null);
@@ -70,23 +122,19 @@ export function CustomerProfileCard({ initialProfile, csrfToken, startEditing = 
 
   return <section className="surface account-panel" aria-labelledby="profile-heading">
     <header className="account-panel-heading">
-      <h2 id="profile-heading">Profile</h2>
+      <h2 id="profile-heading">Profile info</h2>
       {!editing && <button ref={editButton} type="button" className="button-quiet account-edit-button"
         aria-label="Edit profile" onClick={() => { setSaved(false); setEditing(true); }}>
         <Icon name="edit" size={19} />
       </button>}
     </header>
     {editing ? <EditCustomerProfile profile={profile} csrfToken={csrfToken} onCancel={closeEditor}
-      onSaved={updated => {
-        setProfile(updated);
+      onSaved={() => {
         setSaved(true);
         closeEditor();
         router.refresh();
       }} /> : <div className="account-overview">
-      <ProfileAvatar version={profile.avatarVersion} name={profile.displayName} />
       <dl>
-        <div><dt>Display name</dt><dd>{profile.displayName ?? "Not set"}</dd></div>
-        <div><dt>Username</dt><dd>{profile.username ? "@" + profile.username : "Not set"}</dd></div>
         <div><dt>Phone number</dt><dd>{profile.phone ?? "Not set"}</dd></div>
         <div><dt>Email</dt><dd>{profile.email ?? "Not set"}</dd></div>
       </dl>
@@ -105,26 +153,9 @@ function EditCustomerProfile({ profile, csrfToken, onSaved, onCancel }: {
   const [username, setUsername] = useState(profile.username ?? "");
   const [phone, setPhone] = useState(profile.phone ?? "");
   const [email, setEmail] = useState(profile.email ?? "");
-  const [photo, setPhoto] = useState<{ file: File; preview: string } | null>(null);
-  const [removePhoto, setRemovePhoto] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const usernameLocked = profile.username === null || profile.usernameChangeAvailableAt !== null;
-  const preview = photo?.preview ?? (removePhoto ? undefined : avatarUrl(profile.avatarVersion));
-
-  useEffect(() => {
-    if (photo) return () => URL.revokeObjectURL(photo.preview);
-  }, [photo]);
-
-  function choosePhoto(file: File) {
-    if (!avatarTypes.includes(file.type) || file.size > maxAvatarBytes) {
-      setError("Choose a JPEG, PNG or WebP image up to 2 MB.");
-      return;
-    }
-    setError("");
-    setRemovePhoto(false);
-    setPhoto({ file, preview: URL.createObjectURL(file) });
-  }
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -142,7 +173,6 @@ function EditCustomerProfile({ profile, csrfToken, onSaved, onCancel }: {
         ...(!usernameLocked && username.toLowerCase() !== profile.username ? { username } : {}),
         ...(contactPhone && contactPhone !== profile.phone ? { phone: contactPhone } : {}),
         ...(email.trim() !== (profile.email ?? "") ? { email: email.trim() || null } : {}),
-        ...(photo ? { avatar: await encodeAvatar(photo.file) } : removePhoto ? { avatar: null } : {}),
       }, { method: "PUT", csrfToken });
       onSaved(savedProfile);
     } catch (failure) {
@@ -153,19 +183,6 @@ function EditCustomerProfile({ profile, csrfToken, onSaved, onCancel }: {
   }
 
   return <form className="form-stack account-form" onSubmit={saveProfile}>
-    <div className="account-photo-controls">
-      <ProfileAvatar source={preview} name={name} />
-      <div className="account-file">
-        <FileUpload id="profile-photo" label="Profile picture" accept={avatarTypes} maxBytes={maxAvatarBytes}
-          help="JPEG, PNG or WebP · Up to 2 MiB" hint="Ready to save with your profile."
-          file={photo?.file ?? null} disabled={busy} busy={busy}
-          onFileChange={file => { if (file) choosePhoto(file); else setPhoto(null); }} />
-        {preview && <button type="button" className="button-quiet" disabled={busy} onClick={() => {
-          setPhoto(null);
-          setRemovePhoto(true);
-        }}>Remove picture</button>}
-      </div>
-    </div>
     <label htmlFor="profile-display-name">Display name</label>
     <input id="profile-display-name" autoComplete="nickname" maxLength={120} value={name} autoFocus
       onChange={event => setName(event.target.value)} required disabled={busy} />
