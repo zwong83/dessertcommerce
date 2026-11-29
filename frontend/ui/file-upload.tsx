@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type Ref } from "react";
 import { ErrorMessage } from "./error-message";
 import { Icon } from "./icons";
+import { LoadingToast } from "./loading-toast";
 import { uploadFileSize, uploadSelectionIssue } from "./file-upload-model";
 
 type Props = {
@@ -144,7 +145,8 @@ export function FileUpload({ id, name, label, accept, maxBytes, help, hint = "Se
       </button>
       <p id={`${inputId}-help`} className="file-upload-help">{help}</p>
     </div>
-    <p className="file-upload-hint" role="status">{busy ? "Processing your file…" : selected ? hint : ""}</p>
+    {busy && <LoadingToast>Processing your file…</LoadingToast>}
+    <p className="file-upload-hint" role="status">{!busy && selected ? hint : ""}</p>
     {error && <><p className="file-upload-error">{error.message}</p><ErrorMessage key={error.key}>{error.message}</ErrorMessage></>}
   </div>;
 }

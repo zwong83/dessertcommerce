@@ -1,5 +1,7 @@
 "use client";
 
+import { useLoadingToast } from "@/ui/loading-toast";
+
 import { ErrorMessage } from "./error-message";
 
 import { useRouter } from "next/navigation";
@@ -16,6 +18,7 @@ export function SignIn({ mode }: { mode: Mode }) {
   const [code, setCode] = useState("");
   const [challenge, setChallenge] = useState<Challenge | null>(null);
   const [busy, setBusy] = useState(false);
+  useLoadingToast(busy, "Verifying your access…");
   const [error, setError] = useState("");
 
   async function requestCode(event: FormEvent<HTMLFormElement>) {

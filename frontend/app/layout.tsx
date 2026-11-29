@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { FormValidationErrors } from "@/ui/form-validation-errors";
 import { PwaRegistration } from "@/ui/pwa-registration";
+import { LoadingProvider } from "@/ui/loading-toast";
 import "@daypicker/react/style.css";
 import "./styles.css";
 import "./controls-and-reports.css";
@@ -25,7 +26,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <div id="site-error-messages" className="site-error-rail" />
         <FormValidationErrors />
         <PwaRegistration />
-        {children}
+        <LoadingProvider>{children}</LoadingProvider>
       </body>
     </html>
   );

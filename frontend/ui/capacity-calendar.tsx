@@ -1,5 +1,7 @@
 "use client";
 
+import { useLoadingToast } from "@/ui/loading-toast";
+
 import { DayButton, DayPicker, type DayButtonProps } from "@daypicker/react";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useTransition } from "react";
@@ -61,6 +63,7 @@ export function CapacityCalendar({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  useLoadingToast(pending, "Loading calendar…");
   const navigate = (query: Record<string, string>) =>
     startTransition(() =>
       router.push("/merchant/capacity?" + new URLSearchParams(query), {
@@ -119,7 +122,7 @@ export function CapacityCalendar({
       <div className="calendar-caption">
         <span>Reserved units / daily limit · Malaysia time</span>
         <span role="status">
-          {pending ? "Loading calendar…" : `Selected ${selected}`}
+          {!pending && `Selected ${selected}`}
         </span>
       </div>
     </section>

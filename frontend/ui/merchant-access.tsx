@@ -1,5 +1,7 @@
 "use client";
 
+import { useLoadingToast } from "@/ui/loading-toast";
+
 import type { CountryCode } from "libphonenumber-js";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -22,6 +24,7 @@ export function MerchantAccess({ codeAuthenticationEnabled }: { codeAuthenticati
   const [password, setPassword] = useState("");
   const [setupToken, setSetupToken] = useState("");
   const [busy, setBusy] = useState(false);
+  useLoadingToast(busy, "Please wait…");
   const [error, setError] = useState("");
   const signingUp = Boolean(setupToken);
   const meetsRules = meetsPasswordRules(password);

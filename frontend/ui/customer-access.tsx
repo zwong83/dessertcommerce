@@ -1,5 +1,7 @@
 "use client";
 
+import { useLoadingToast } from "@/ui/loading-toast";
+
 import type { CountryCode } from "libphonenumber-js";
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
@@ -31,6 +33,7 @@ export function CustomerAccess({ destination, customerPhoneVerification }: {
   const [registration, setRegistration] = useState<Registration | null>(null);
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState(false);
+  useLoadingToast(busy, "Please wait…");
   const [error, setError] = useState("");
   const [signupPassword, setSignupPassword] = useState("");
   const [passwordMismatch, setPasswordMismatch] = useState(false);

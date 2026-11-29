@@ -1,5 +1,7 @@
 "use client";
 
+import { LoadingToast } from "@/ui/loading-toast";
+
 import { FileUpload } from "./file-upload";
 import { Icon } from "./icons";
 
@@ -93,12 +95,12 @@ export function EventRequestForm({ session, minimumDate }: { session: Session; m
 
   return <>
     <EventFeedback commands={commands} />
-    {!ready && <p role="status">Checking for an earlier request…</p>}
-    {opening ? <p role="status">Opening your event request…</p> : restored ? <section>
+    {!ready && <LoadingToast>Checking for an earlier request…</LoadingToast>}
+    {opening ? <LoadingToast>Opening your event request…</LoadingToast> : restored ? <section>
       <h2>Check your previous submission</h2>
       <p>Look up the result before starting another request.</p>
       <button type="button" disabled={checking} onClick={() => void recover(restored)}>Check request outcome</button>
-      {checking && <p role="status">Checking request outcome…</p>}
+      {checking && <LoadingToast>Checking request outcome…</LoadingToast>}
       {noOutcome && <div role="status">
         <p>There is no recorded outcome for this submission yet. <Link href="/events">Check your event requests</Link> before starting another.</p>
         <button type="button" onClick={() => {

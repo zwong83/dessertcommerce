@@ -1,5 +1,7 @@
 "use client";
 
+import { useLoadingToast } from "@/ui/loading-toast";
+
 import { ErrorMessage } from "./error-message";
 
 import { useState } from "react";
@@ -21,6 +23,7 @@ function requireAmount(data: FormData, name: string) {
 
 function ProofDownload({ proof }: { proof: Proof }) {
   const [busy, setBusy] = useState(false);
+  useLoadingToast(busy, "Downloading proof…");
   const [failure, setFailure] = useState("");
 
   async function download() {

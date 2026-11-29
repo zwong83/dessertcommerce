@@ -1,5 +1,7 @@
 "use client";
 
+import { useLoadingToast } from "@/ui/loading-toast";
+
 import { useState } from "react";
 import Link from "next/link";
 import { Icon } from "./icons";
@@ -41,6 +43,7 @@ async function writeQuantity(variant: string, quantity: number, version: number,
 export function AddToCart({ variant, csrfToken }: { variant: string; csrfToken: string }) {
   const [notice, setNotice] = useState<CartNotice | null>(null);
   const [busy, setBusy] = useState(false);
+  useLoadingToast(busy, "Updating your cart…");
 
   async function add() {
     setBusy(true);
@@ -64,6 +67,7 @@ export function CartControls({ initialCart, csrfToken }: { initialCart: Cart; cs
   const [cart, setCart] = useState(initialCart);
   const [notice, setNotice] = useState<CartNotice | null>(null);
   const [busy, setBusy] = useState(false);
+  useLoadingToast(busy, "Updating your cart…");
 
   async function setQuantity(variantId: string, quantity: number) {
     setBusy(true);

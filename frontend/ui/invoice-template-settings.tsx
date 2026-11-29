@@ -37,7 +37,7 @@ function LogoSetting({ logo, reading, error, replace, restore }: LogoControl & {
       <div>
         <h3 id="invoice-logo-title">Invoice logo</h3>
         <p className="invoice-logo-source" role="status">
-          {reading ? "Loading logo…" : logo ? "Custom logo" : "Default Gather Dessert logo"}
+          {!reading && (logo ? "Custom logo" : "Default Gather Dessert logo")}
         </p>
       </div>
     </div>
