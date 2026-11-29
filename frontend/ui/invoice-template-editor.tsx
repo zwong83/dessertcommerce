@@ -1,5 +1,7 @@
 "use client";
 
+import { useLoadingToast } from "@/ui/loading-toast";
+
 import { Select } from "@/ui/select";
 import { useEffect, useState } from "react";
 import { ErrorMessage } from "./error-message";
@@ -22,6 +24,7 @@ export function InvoiceTemplateEditor({ initial, csrfToken }: { initial: Templat
   const [previewRetry, setPreviewRetry] = useState(0);
   const [action, setAction] = useState<"draft" | "publish" | null>(null);
   const [readingLogo, setReadingLogo] = useState(false);
+  useLoadingToast(!!action || readingLogo || previewPending, action === "publish" ? "Publishing template…" : action === "draft" ? "Saving template…" : readingLogo ? "Loading logo…" : "Preparing PDF preview…");
   const [logoError, setLogoError] = useState<{ message: string; revision: number } | null>(null);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
@@ -195,7 +198,7 @@ export function InvoiceTemplateEditor({ initial, csrfToken }: { initial: Templat
             <span>{previewError}</span> <button type="button" onClick={() => setPreviewRetry(value => value + 1)}>Retry preview</button>
           </div>}
           {preview.map((page, index) => <img key={index} src={"data:image/png;base64," + page} alt={"Sample invoice PDF, page " + (index + 1)} />)}
-          {!preview.length && !previewError && <p role="status">Preparing preview…</p>}
+
         </div>
       </section>
     </div>

@@ -1,5 +1,7 @@
 "use client";
 
+import { useLoadingToast } from "@/ui/loading-toast";
+
 import { DateInput } from "@/ui/date-input";
 import { Select } from "@/ui/select";
 import { ErrorMessage } from "./error-message";
@@ -38,6 +40,7 @@ export function Checkout({ cart, csrfToken }: { cart: Cart; csrfToken: string })
   const [recoverId, setRecoverId] = useState<string>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  useLoadingToast(busy, "Updating checkout…");
 
   useEffect(() => {
     const id = sessionStorage.getItem(activeReviewKey);

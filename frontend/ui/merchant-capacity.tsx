@@ -1,5 +1,7 @@
 "use client";
 
+import { useLoadingToast } from "@/ui/loading-toast";
+
 import { Select } from "@/ui/select";
 import { Icon } from "./icons";
 import { OperatingPolicy, DessertTableWindows } from "./capacity-support";
@@ -31,6 +33,7 @@ function CapacityEditor({ date, saved, initialProducts, commands }: { date: stri
   })));
   const [products, setProducts] = useState(initialProducts);
   const [loadingProducts, setLoadingProducts] = useState(false);
+  useLoadingToast(loadingProducts, "Loading products…");
   const [preview, setPreview] = useState<{ edit: Edit; impact: Impact }>();
 
   function previewEdit(edit: Edit, cursor?: string) {

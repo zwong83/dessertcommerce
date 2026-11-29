@@ -1,5 +1,7 @@
 "use client";
 
+import { useLoadingToast } from "@/ui/loading-toast";
+
 import { ErrorMessage } from "./error-message";
 
 import Link from "next/link";
@@ -27,6 +29,7 @@ export function useEventCommands(session: Session) {
   const inFlight = useRef(false);
   const [sending, setSending] = useState(false);
   const [refreshing, startRefresh] = useTransition();
+  useLoadingToast(sending || refreshing, "Updating details…");
   const [pending, setPending] = useState<Task>();
   const [notice, setNotice] = useState<{ message: string; problem?: StandardProblem; error?: boolean }>();
 
@@ -112,7 +115,7 @@ export function EventFeedback({ commands }: { commands: EventCommands }) {
   const Feedback = commands.notice?.error ? ErrorMessage : "div";
   const feedbackProps = commands.notice?.error ? { focus: true } : { ref, tabIndex: -1, role: "status" };
   return <>
-    {commands.busy && <p role="status">Working…</p>}
+
     {commands.notice && <Feedback key={commands.notice.message} {...feedbackProps}>
       <p>{commands.notice.message}</p>
       {commands.notice.problem?.problem?.requestId && <p>Reference {commands.notice.problem.problem.requestId}</p>}

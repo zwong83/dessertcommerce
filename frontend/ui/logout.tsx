@@ -1,5 +1,7 @@
 "use client";
 
+import { useLoadingToast } from "@/ui/loading-toast";
+
 import { ErrorMessage } from "./error-message";
 
 import { useRouter } from "next/navigation";
@@ -8,6 +10,7 @@ import { useState } from "react";
 export function Logout({ csrfToken, login, label = "Sign out" }: { csrfToken: string; login: string; label?: string }) {
   const router = useRouter();
   const [status, setStatus] = useState<"idle" | "sending" | "failed">("idle");
+  useLoadingToast(status === "sending", "Signing out…");
 
   async function logout() {
     setStatus("sending");

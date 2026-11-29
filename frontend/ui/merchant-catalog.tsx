@@ -1,5 +1,7 @@
 "use client";
 
+import { useLoadingToast } from "@/ui/loading-toast";
+
 import { Select } from "@/ui/select";
 import { ErrorMessage } from "./error-message";
 import { Icon } from "./icons";
@@ -24,6 +26,7 @@ export function useCatalogueCommand({ accountId, csrfToken }: MerchantSession) {
   const token = useRef(csrfToken);
   const refreshSession = useRef(false);
   const [busy, setBusy] = useState(false);
+  useLoadingToast(busy, "Updating catalogue…");
   const [retry, setRetry] = useState<Command | null>(null);
   const [error, setError] = useState<CatalogueError | null>(null);
 
@@ -156,7 +159,7 @@ export function MerchantProductDraft(session: MerchantSession) {
           {command.retry.label}
         </button>
       )}
-      <p role="status">{command.busy && "Creating draft…"}{createdId && <>Draft created. <Link href={productPagePath(createdId)}>Open editor</Link></>}</p>
+      <p role="status">{createdId && <>Draft created. <Link href={productPagePath(createdId)}>Open editor</Link></>}</p>
     </>
   );
 }
@@ -168,6 +171,7 @@ export function MerchantCatalogue({ csrfToken }: { csrfToken: string }) {
   const [products, setProducts] = useState<Product[] | null>(null);
   const [error, setError] = useState<CatalogueError | null>(null);
   const [busy, setBusy] = useState(true);
+  useLoadingToast(busy, "Updating catalogue…");
   const searchInput = useRef<HTMLInputElement>(null);
   const resultsHeading = useRef<HTMLHeadingElement>(null);
 
@@ -277,8 +281,8 @@ export function MerchantCatalogue({ csrfToken }: { csrfToken: string }) {
           <button className="button-quiet" type="button" onClick={clearFilters}>Clear all</button>
         </div>}
       </section>
-      <p className={"catalogue-load-status" + (busy ? "" : " visually-hidden")} role="status" aria-atomic="true">
-        {busy ? "Loading your full catalogue…" : products && !error
+      <p className="catalogue-load-status visually-hidden" role="status" aria-atomic="true">
+        {!busy && products && !error
           ? `${matches.length} ${matches.length === 1 ? "product" : "products"} found. ${matches.length ? `Showing ${start + 1}–${start + visible.length}. Page ${currentPage} of ${pages}.` : "Try another search or clear your filters."}` : ""}
       </p>
       {error && <><CatalogueProblem error={error} />
@@ -313,7 +317,7 @@ export function MerchantCatalogue({ csrfToken }: { csrfToken: string }) {
           </nav>}
         </section>
       )}
-      {busy && !products && <div className="catalogue-product-grid catalogue-loading" aria-hidden="true">{[1, 2, 3].map(item => <div className="catalogue-loading-card" key={item}><div /><span /><span /></div>)}</div>}
+
     </>
   );
 }

@@ -1,5 +1,7 @@
 "use client";
 
+import { useLoadingToast } from "@/ui/loading-toast";
+
 import { Select } from "@/ui/select";
 import { DateInput } from "./date-input";
 import { ErrorMessage } from "./error-message";
@@ -21,6 +23,7 @@ export function useStandardCommands(session: Session) {
   const inFlight = useRef(false);
   const [sending, setSending] = useState(false);
   const [refreshing, startRefresh] = useTransition();
+  useLoadingToast(sending || refreshing, "Updating details…");
   const [retry, setRetry] = useState<Task>();
   const [notice, setNotice] = useState<{ message: string; problem?: StandardProblem; error?: boolean }>();
   const login = session.role === "ADMIN" ? "/merchant/login" : "/login";
@@ -107,7 +110,7 @@ export function CommandFeedback({ commands }: { commands: StandardCommands }) {
   const feedbackProps = commands.notice?.error ? { focus: true } : { ref, tabIndex: -1, role: "status" };
   return (
     <>
-      {commands.busy && <p role="status">Working…</p>}
+
       {commands.notice && (
         <Feedback key={commands.notice.message} {...feedbackProps}>
           <p>{commands.notice.message}</p>

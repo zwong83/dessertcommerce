@@ -1,5 +1,7 @@
 "use client";
 
+import { useLoadingToast } from "@/ui/loading-toast";
+
 import { Select } from "@/ui/select";
 import { ErrorMessage } from "./error-message";
 
@@ -24,6 +26,7 @@ export function EventCapacity({ event }: { event: MerchantEvent }) {
   const [result, setResult] = useState<{ from: string; to: string; calendar: EventRead<"getCapacityCalendar"> }>();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  useLoadingToast(busy, "Loading production and event windows…");
   const inFlight = useRef(false);
   const date = event.request.eventDate;
   const consideredStart = event.effectiveSchedule?.eventStartAt ?? event.alternativeSchedule?.eventStartAt ?? event.quote?.schedule.eventStartAt;
@@ -66,7 +69,7 @@ export function EventCapacity({ event }: { event: MerchantEvent }) {
         <button type="submit">Check capacity</button>
       </fieldset>
     </form>
-    {busy && <p role="status">Loading production and event windows…</p>}
+
     {error && <ErrorMessage>{error}</ErrorMessage>}
     {result && <div>
       <h3>Calendar {result.from} to {result.to}</h3>

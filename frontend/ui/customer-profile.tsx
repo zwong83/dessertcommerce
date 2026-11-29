@@ -1,5 +1,7 @@
 "use client";
 
+import { useLoadingToast } from "@/ui/loading-toast";
+
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { components } from "@/contracts/customer-auth-v1";
@@ -48,6 +50,7 @@ export function CustomerProfileIdentity({ profile, csrfToken }: { profile: Custo
   const router = useRouter();
   const fileInput = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  useLoadingToast(busy, "Saving your changes…");
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
 
@@ -92,7 +95,7 @@ export function CustomerProfileIdentity({ profile, csrfToken }: { profile: Custo
     <p className="account-username">{profile.username ? "@" + profile.username : "Username not set"}</p>
     {profile.avatarVersion && <button type="button" className="button-quiet account-remove-photo" disabled={busy}
       onClick={() => void updatePhoto(null)}>Remove picture</button>}
-    <p className="account-photo-status" role="status">{busy ? "Saving picture…" : message}</p>
+    <p className="account-photo-status" role="status">{!busy && message}</p>
     {error && <ErrorMessage>{error}</ErrorMessage>}
   </section>;
 }
@@ -154,6 +157,7 @@ function EditCustomerProfile({ profile, csrfToken, onSaved, onCancel }: {
   const [phone, setPhone] = useState(profile.phone ?? "");
   const [email, setEmail] = useState(profile.email ?? "");
   const [busy, setBusy] = useState(false);
+  useLoadingToast(busy, "Saving your changes…");
   const [error, setError] = useState("");
   const usernameLocked = profile.username === null || profile.usernameChangeAvailableAt !== null;
 
@@ -216,6 +220,7 @@ function EditCustomerProfile({ profile, csrfToken, onSaved, onCancel }: {
 export function ChangeCustomerPassword({ csrfToken }: { csrfToken: string }) {
   const [newPassword, setNewPassword] = useState("");
   const [busy, setBusy] = useState(false);
+  useLoadingToast(busy, "Saving your changes…");
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState("");
   const canConfirm = meetsPasswordRules(newPassword);

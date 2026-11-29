@@ -1,5 +1,7 @@
 "use client";
 
+import { LoadingToast } from "@/ui/loading-toast";
+
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { CatalogueProblem, ProductIdentityFields, useCatalogueCommand } from "./merchant-catalog";
@@ -216,7 +218,7 @@ function EditProduct({ product: initialProduct, session }: { product: Product; s
         <div className="product-editor-meta"><span className="product-status" data-status={saved.status}>{statusNames[saved.status]}</span><span>Version {saved.version}</span>{dirty && <span className="product-unsaved">Unsaved changes</span>}</div>
       </div>
       <nav className="product-section-nav" aria-label="Product sections"><a href="#product-details">Details</a><a href="#variants">Variants</a><a href="#imageRefs">Photos</a><a href="#publication">Publication</a></nav>
-      <p className={command.busy || notice ? "product-notice" : "visually-hidden"} ref={statusRegion} tabIndex={-1} role="status">{command.busy ? "Working…" : notice}</p>
+      <p className={notice ? "product-notice" : "visually-hidden"} ref={statusRegion} tabIndex={-1} role="status">{notice}</p>
       {command.error && <CatalogueProblem error={command.error} focus>
         {!conflict && !command.retry && <p>Your draft remains in the editor.</p>}
       </CatalogueProblem>}
@@ -251,7 +253,7 @@ function EditProduct({ product: initialProduct, session }: { product: Product; s
           <h3 id="version-conflict">A newer version is saved</h3>
           <p>Your edits are still below. Review the latest version before deciding whether to discard your draft.</p>
           <button type="button" disabled={checking} onClick={() => void checkLatest()}>Check latest version</button>
-          {checking && <p role="status">Checking latest version…</p>}
+          {checking && <LoadingToast>Checking latest version…</LoadingToast>}
           {checkError && <CatalogueProblem error={checkError} />}
           {latest && (
             <div>
@@ -370,7 +372,7 @@ export function MerchantProductEditor({ productId, accountId, csrfToken }: Merch
           <CatalogueProblem error={error} />
           <button type="button" onClick={() => { setError(null); setAttempt(value => value + 1); }}>Retry loading product</button>
         </>
-      ) : <p role="status">Loading product…</p>}
+      ) : <LoadingToast>Loading product…</LoadingToast>}
     </>
   );
 }

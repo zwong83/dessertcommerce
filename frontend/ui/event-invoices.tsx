@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ErrorMessage } from "./error-message";
+import { useLoadingToast } from "./loading-toast";
 import { invoiceKinds, type EventInvoices, type InvoiceKind } from "./invoice-model";
 import { prepareMutation, sendStandard } from "./standard-api";
 
@@ -11,6 +12,7 @@ export function EventInvoiceDownloads({ eventId, invoices, csrfToken }: {
 }) {
   const router = useRouter();
   const [issuing, setIssuing] = useState<InvoiceKind>();
+  useLoadingToast(!!issuing, "Issuing invoice…");
   const [error, setError] = useState("");
   const [issued, setIssued] = useState<EventInvoices["items"]>([]);
   const all = [...invoices.items, ...issued.filter(item => !invoices.items.some(invoice => invoice.kind === item.kind))];
