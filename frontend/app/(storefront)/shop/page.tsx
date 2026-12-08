@@ -4,6 +4,8 @@ import { requirePageSession } from "@/server/http/page-session";
 import { AddToCart } from "@/ui/cart-controls";
 import { Logout } from "@/ui/logout";
 import { Icon } from "@/ui/icons";
+import { shopOfferings } from "@/ui/shop-product-model";
+import "./shop.css";
 
 const currency = new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" });
 
@@ -22,7 +24,7 @@ export default async function CustomerShop({ searchParams }: { searchParams: Pro
 
   return (
     <main className="wide-page">
-      <header className="page-heading"><div><p className="eyebrow">The menu</p><h1>Gather Dessert shop</h1><p>Pick your flavours and add them to your cart. Choose pickup or delivery at checkout.</p></div>
+      <header className="page-heading"><div><p className="eyebrow">The menu</p><h1>Gather Dessert shop</h1><p>Choose your favourites, starting from one item. Select pickup or delivery at checkout.</p></div>
         <Link className="button" href="/cart"><Icon name="bag" size={18} /> View cart</Link></header>
       {category && <div className="actions"><span className="chip">Category: {category}</span><Link href="/shop">Clear category</Link></div>}
       {products.items.length === 0 && <div className="empty-state"><h2>No desserts to show</h2><p>{category ? "Try browsing the full menu." : "Check back for more desserts."}</p>{category && <Link href="/shop" className="button">View all desserts</Link>}</div>}
@@ -35,11 +37,12 @@ export default async function CustomerShop({ searchParams }: { searchParams: Pro
             <div className="product-info">
             {product.category && <Link className="chip" href={"/shop?" + new URLSearchParams({ category: product.category })}>{product.category}</Link>}
             <h2>{product.name}</h2>
-            <ul className="variant-list">
-              {product.variants.filter((variant) => variant.available).map((variant) => (
-                <li key={variant.id}>
-                  <div className="variant-row"><span><strong>{variant.name}</strong><small>{variant.flavour}</small></span><span className="price">{currency.format(variant.unitMinor / 100)}</span></div>
-                  <AddToCart variant={variant.id} csrfToken={session.csrfToken} />
+            {product.description && <p className="shop-product-description">{product.description}</p>}
+            <ul className="shop-offerings" aria-label={`Buy ${product.name}`}>
+              {shopOfferings(product).map((offering) => (
+                <li key={offering.id}>
+                  <div className="shop-offering-price">{offering.name && <strong>{offering.name}</strong>}<span className="price">{currency.format(offering.unitMinor / 100)} <small>each</small></span></div>
+                  <AddToCart variant={offering.id} csrfToken={session.csrfToken} />
                 </li>
               ))}
             </ul>

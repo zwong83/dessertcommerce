@@ -885,6 +885,17 @@ export interface components {
             imageRefs: string[];
             version: number;
             category: string | null;
+            description: string | null;
+            /** @default 20 */
+            cateringMinQuantity: number;
+            /** @description Single product price in sen. Null for an unpriced draft or a legacy product requiring conversion. */
+            unitMinor: number | null;
+            prepMinutes: number | null;
+            /**
+             * @description Whether this product is offered for catering. Normal ordering is unaffected.
+             * @default true
+             */
+            cateringEnabled: boolean;
         };
         Cart: {
             version: number;
@@ -1017,6 +1028,8 @@ export interface components {
             phone: string;
             /** Format: email */
             notificationEmail?: string;
+            /** @description Optional products from the shared published catalogue. Product IDs must be unique. Each quantity must meet its current catering minimum; omission or an empty list permits a custom catering request. Merchant quotation determines the payable price. */
+            catalogueItems?: components["schemas"]["CateringCatalogueItem"][];
         };
         Equipment: {
             name: string;
@@ -1056,7 +1069,7 @@ export interface components {
             version: number;
             /** @enum {string} */
             status: "APPLIED" | "QUOTED" | "DEPOSIT_REVIEW" | "BOOKED" | "BALANCE_GRACE" | "PROCEEDING" | "EQUIPMENT_CHECK" | "ADDITIONAL_BILL" | "COMPLETED" | "EXPIRED" | "CANCELLED" | "DECLINED" | "EXCEPTION" | "AWAITING_DEPOSIT";
-            request: components["schemas"]["EventRequest"];
+            request: components["schemas"]["EventRequestSnapshot"];
             quote: components["schemas"]["Quote"] | null;
             charges: components["schemas"]["Charge"][];
             allowedActions: string[];
@@ -1396,7 +1409,7 @@ export interface components {
             version: number;
             /** @enum {string} */
             status: "APPLIED" | "QUOTED" | "DEPOSIT_REVIEW" | "BOOKED" | "BALANCE_GRACE" | "PROCEEDING" | "EQUIPMENT_CHECK" | "ADDITIONAL_BILL" | "COMPLETED" | "EXPIRED" | "CANCELLED" | "DECLINED" | "EXCEPTION" | "AWAITING_DEPOSIT";
-            request: components["schemas"]["EventRequest"];
+            request: components["schemas"]["EventRequestSnapshot"];
             quote: components["schemas"]["Quote"] | null;
             charges: components["schemas"]["Charge"][];
             allowedActions: string[];
@@ -1477,6 +1490,41 @@ export interface components {
         ConfirmNoTransfer: {
             /** @constant */
             noTransferSent: true;
+        };
+        CateringCatalogueItem: {
+            /** Format: uuid */
+            productId: string;
+            quantity: number;
+        };
+        CateringCatalogueItemSnapshot: {
+            /** Format: uuid */
+            productId: string;
+            quantity: number;
+            name: string;
+            unitMinor: number;
+            cateringMinQuantity: number;
+        };
+        EventRequestSnapshot: {
+            /** Format: date */
+            eventDate: string;
+            /** Format: date-time */
+            startAt: string;
+            /** Format: date-time */
+            expectedEndAt: string;
+            /** Format: date-time */
+            setupReadyAt: string;
+            venue: components["schemas"]["Address"];
+            guestCount: number;
+            budgetMinor: number;
+            occasion: string;
+            theme: string;
+            specialRequirements: string;
+            contactName: string;
+            phone: string;
+            /** Format: email */
+            notificationEmail?: string;
+            /** @description Optional products from the shared published catalogue. Product IDs must be unique. Each quantity must meet its current catering minimum; omission or an empty list permits a custom catering request. Merchant quotation determines the payable price. */
+            catalogueItems?: components["schemas"]["CateringCatalogueItemSnapshot"][];
         };
     };
     responses: {
@@ -2316,7 +2364,7 @@ export interface operations {
                     name: string;
                     /** @enum {string} */
                     status: "DRAFT" | "LISTED" | "UNLISTED" | "SUSPENDED" | "SOLD_OUT" | "ARCHIVED";
-                    variants: {
+                    variants?: {
                         /** Format: uuid */
                         id?: string;
                         name: string;
@@ -2327,6 +2375,14 @@ export interface operations {
                     }[];
                     imageRefs: string[];
                     category?: string | null;
+                    description?: string | null;
+                    /** @default 20 */
+                    cateringMinQuantity?: number;
+                    /** @description Single product price in sen. Null for an unpriced draft or a legacy product requiring conversion. */
+                    unitMinor?: number | null;
+                    prepMinutes?: number;
+                    /** @description Include in catering. Omission preserves the saved setting. */
+                    cateringEnabled?: boolean;
                 };
             };
         };

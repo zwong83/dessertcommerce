@@ -29,7 +29,17 @@ SELLABLE = """
 """
 
 PROJECTION = """
-    SELECT p.id, p.name, p.category, p.status, p.version,
+    SELECT p.id, p.name, p.category, p.status, p.version, p.description,
+      p.catering_min_quantity AS "cateringMinQuantity",
+      p.catering_enabled AS "cateringEnabled",
+      (SELECT CASE WHEN count(*) FILTER (WHERE v.available) = 1
+         THEN max(v.unit_minor) FILTER (WHERE v.available)
+         WHEN count(*) = 1 THEN max(v.unit_minor) END
+       FROM variant v WHERE v.product_id = p.id) AS "unitMinor",
+      (SELECT CASE WHEN count(*) FILTER (WHERE v.available) = 1
+         THEN max(v.prep_minutes) FILTER (WHERE v.available)
+         WHEN count(*) = 1 THEN max(v.prep_minutes) END
+       FROM variant v WHERE v.product_id = p.id) AS "prepMinutes",
       COALESCE((
         SELECT jsonb_agg(jsonb_build_object(
           'id', v.id, 'productId', v.product_id, 'name', v.name, 'flavour', v.flavour,
@@ -109,7 +119,7 @@ def audit(conn, identity, product_id, change, timestamp):
 
 def product_state(conn, product_id, *, lock=False):
     lock_clause = "FOR UPDATE" if lock else ""
-    row = one(conn, f"SELECT status, category, version FROM product WHERE id = %s {lock_clause}", (product_id,))
+    row = one(conn, f"SELECT status, category, version, description, catering_min_quantity, catering_enabled FROM product WHERE id = %s {lock_clause}", (product_id,))
     if row is None:
         raise missing_product()
     return row
@@ -119,10 +129,32 @@ def insert_draft(conn, product_id, name, category):
     conn.execute("INSERT INTO product (id, name, category, status) VALUES (%s, %s, %s, 'DRAFT')", (product_id, name, category))
 
 
-def update_product(conn, product_id, name, category, status):
+def update_product(conn, product_id, name, category, status, description=None, catering_min_quantity=20, catering_enabled=True):
     conn.execute("""
-        UPDATE product SET name = %s, category = %s, status = %s, version = version + 1 WHERE id = %s
-    """, (name, category, status, product_id))
+        UPDATE product SET name = %s, category = %s, status = %s, description = %s,
+          catering_min_quantity = %s, catering_enabled = %s, version = version + 1 WHERE id = %s
+    """, (name, category, status, description, catering_min_quantity, catering_enabled, product_id))
+
+
+def single_price_variant(conn, product_id, edit):
+    existing = rows(conn, "SELECT id, name, flavour, unit_minor, prep_minutes, available FROM variant WHERE product_id = %s ORDER BY id", (product_id,))
+    available = [variant for variant in existing if variant["available"]]
+    candidates = available or existing
+    if len(candidates) > 1:
+        raise CatalogueValidationProblem("unitMinor", "LEGACY_OPTIONS", "Convert this product's existing options into separate products before editing its price.")
+    previous = candidates[0] if candidates else None
+    if edit["unitMinor"] is None:
+        if previous:
+            raise CatalogueValidationProblem("unitMinor", "REQUIRED", "Keep a price for this existing product.")
+        return []
+    value = {
+        "name": edit["name"], "flavour": "Standard", "unitMinor": edit["unitMinor"],
+        "prepMinutes": edit.get("prepMinutes", previous["prep_minutes"] if previous else 0),
+        "available": True,
+    }
+    if previous:
+        value["id"] = str(previous["id"])
+    return [value]
 
 
 def save_variants(conn, product_id, variants):

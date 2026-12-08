@@ -124,9 +124,12 @@ class CatalogueService:
             category = edit.get("category", before["category"])
             if status == "LISTED" and category is None:
                 raise missing_category()
-            store.save_variants(conn, product_id, edit["variants"])
+            variants = store.single_price_variant(conn, product_id, edit) if "unitMinor" in edit else edit["variants"]
+            store.save_variants(conn, product_id, variants)
             store.save_gallery(conn, product_id, edit["imageRefs"], timestamp)
-            store.update_product(conn, product_id, edit["name"], category, status)
+            store.update_product(conn, product_id, edit["name"], category, status,
+                edit.get("description", before["description"]), edit.get("cateringMinQuantity", before["catering_min_quantity"]),
+                edit.get("cateringEnabled", before["catering_enabled"]))
             product = store.read_product(conn, product_id, False)
             store.audit(conn, identity, product_id, {
                 "previousStatus": before["status"],

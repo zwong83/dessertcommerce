@@ -14,7 +14,7 @@ from sweetcommerce.capacity.infrastructure import CapacityCommand, calendar_even
 from sweetcommerce.db import one, rows
 from sweetcommerce.events import infrastructure as store
 from sweetcommerce.events.application import EventService
-from sweetcommerce.events.domain import instant, wire
+from sweetcommerce.events.domain import instant, intake, wire
 from sweetcommerce.problems import Problem
 
 TERMS = {"version": "event-test-v1", "text": "Synthetic event terms with cancellation before transfer."}
@@ -87,6 +87,163 @@ def reject(code, operation):
     with pytest.raises(Problem) as raised:
         operation()
     assert raised.value.code == code
+
+
+def test_catering_selection_input_normalizes_ids_and_preserves_legacy_requests():
+    product_id = str(uuid4())
+    body = request() | {"catalogueItems": [{"productId": product_id.upper(), "quantity": 20}]}
+    assert intake(body)["catalogueItems"] == [{"productId": product_id, "quantity": 20}]
+    assert intake(request() | {"catalogueItems": []}) == intake(request())
+
+
+@pytest.mark.parametrize("quantity", [0, -1, 1000, True, 1.5, "20"])
+def test_catering_selection_rejects_invalid_quantities(quantity):
+    body = request() | {"catalogueItems": [{"productId": str(uuid4()), "quantity": quantity}]}
+    reject("VALIDATION", lambda: intake(body))
+
+
+def test_catering_selection_rejects_duplicates_and_client_metadata():
+    product_id = str(uuid4())
+    selection = {"productId": product_id, "quantity": 20}
+    for items in (
+        [selection, selection | {"productId": product_id.upper()}],
+        [selection | {"unitMinor": 1}],
+        [selection | {"name": "Forged product"}],
+        None, {}, [selection] * 101,
+    ):
+        reject("VALIDATION", lambda: intake(request() | {"catalogueItems": items}))
+
+
+def catering_product(db, *, status="LISTED", available=True):
+    product_id, variant_id = str(uuid4()), str(uuid4())
+    with db.transaction() as conn:
+        conn.execute("INSERT INTO product (id, name, category, status) VALUES (%s, 'Chocolate tart', 'Tarts', %s)",
+                     (product_id, status))
+        conn.execute("""
+            INSERT INTO variant (id, product_id, name, flavour, unit_minor, prep_minutes, available)
+            VALUES (%s, %s, 'Standard', 'Chocolate', 700, 30, %s)
+        """, (variant_id, product_id, available))
+    return product_id, variant_id
+
+
+def test_catering_catalogue_selection_snapshots_shared_product(db, event_fixture):
+    service, customer, admin, _ = event_fixture
+    product_id, _ = catering_product(db)
+    event = service.submit_event_request(customer, request() | {
+        "catalogueItems": [{"productId": product_id, "quantity": 20}],
+    }, context())
+    expected = [{
+        "productId": product_id, "quantity": 20, "name": "Chocolate tart",
+        "unitMinor": 700, "cateringMinQuantity": 20,
+    }]
+    assert event["request"]["catalogueItems"] == expected
+    assert service.get_merchant_event(admin, event["id"])["request"]["catalogueItems"] == expected
+    # Catalogue estimates do not replace the merchant's authoritative quote total.
+    quoted = service.issue_event_quote(admin, event["id"], quote_body(total=15000), event["version"], context())
+    assert quoted["quote"]["totalMinor"] == 15000
+
+
+def test_catering_catalogue_rejects_below_minimum_and_unpublished_products(db, event_fixture):
+    service, customer, _, _ = event_fixture
+    listed, _ = catering_product(db)
+    reject("VALIDATION", lambda: service.submit_event_request(customer, request() | {
+        "catalogueItems": [{"productId": listed, "quantity": 19}],
+    }, context()))
+    for product_id in (catering_product(db, status="DRAFT")[0],
+                       catering_product(db, available=False)[0], str(uuid4())):
+        reject("NOT_FOUND", lambda: service.submit_event_request(customer, request() | {
+            "catalogueItems": [{"productId": product_id, "quantity": 20}],
+        }, context()))
+    with db.connection() as conn:
+        assert one(conn, "SELECT count(*) AS n FROM event_application")["n"] == 0
+
+
+def test_catering_custom_minimum_does_not_change_normal_order_minimum(db, event_fixture):
+    from sweetcommerce.cart.application import CartService
+
+    service, customer, _, _ = event_fixture
+    product_id, variant_id = catering_product(db)
+    with db.transaction() as conn:
+        conn.execute("UPDATE product SET catering_min_quantity = 12 WHERE id = %s", (product_id,))
+    reject("VALIDATION", lambda: service.submit_event_request(customer, request() | {
+        "catalogueItems": [{"productId": product_id, "quantity": 11}],
+    }, context()))
+    accepted = service.submit_event_request(customer, request() | {
+        "catalogueItems": [{"productId": product_id, "quantity": 12}],
+    }, context())
+    assert accepted["request"]["catalogueItems"][0]["cateringMinQuantity"] == 12
+    cart_service = CartService(db)
+    cart = cart_service.get(customer)
+    cart = cart_service.set_quantity(customer, variant_id=variant_id, quantity=1,
+                                     expected_version=str(cart["version"]), idempotency_key=str(uuid4()))
+    assert cart["lines"][0]["quantity"] == 1
+
+
+def test_catering_opt_out_rejects_new_requests_but_keeps_normal_orders_and_history(db, event_fixture):
+    from sweetcommerce.cart.application import CartService
+
+    service, customer, _, _ = event_fixture
+    product_id, variant_id = catering_product(db)
+    body = request() | {"catalogueItems": [{"productId": product_id, "quantity": 20}]}
+    command = context()
+    original = service.submit_event_request(customer, body, command)
+    with db.transaction() as conn:
+        conn.execute("UPDATE product SET catering_enabled = false WHERE id = %s", (product_id,))
+    reject("VALIDATION", lambda: service.submit_event_request(customer, body, context()))
+    assert service.submit_event_request(customer, body, command)["id"] == original["id"]
+    assert service.get_own_event(customer, original["id"])["request"] == original["request"]
+    cart_service = CartService(db)
+    cart = cart_service.get(customer)
+    cart = cart_service.set_quantity(customer, variant_id=variant_id, quantity=1,
+                                     expected_version=str(cart["version"]), idempotency_key=str(uuid4()))
+    assert cart["lines"][0]["quantity"] == 1
+
+
+def test_catering_snapshot_and_durable_replay_survive_catalogue_changes(db, dsns, clock, event_fixture):
+    service, customer, _, _ = event_fixture
+    product_id, variant_id = catering_product(db)
+    body = request() | {"catalogueItems": [{"productId": product_id, "quantity": 20}]}
+    command = context()
+    first = service.submit_event_request(customer, body, command)
+    with db.transaction() as conn:
+        conn.execute("UPDATE product SET name = 'Renamed tart', catering_min_quantity = 30, status = 'UNLISTED' WHERE id = %s",
+                     (product_id,))
+        conn.execute("UPDATE variant SET unit_minor = 900 WHERE id = %s", (variant_id,))
+    assert service.get_own_event(customer, first["id"])["request"] == first["request"]
+    with psycopg.connect(dsns["migration"]) as conn:
+        conn.execute("TRUNCATE sweetcommerce.command_receipt")
+    clock.advance(days=2)
+    replay = service.submit_event_request(customer, body, command)
+    assert replay["id"] == first["id"]
+    assert replay["request"] == first["request"]
+    reject("IDEMPOTENCY_CONFLICT", lambda: service.submit_event_request(customer, request() | {
+        "catalogueItems": [{"productId": product_id, "quantity": 30}],
+    }, command))
+
+
+def test_catering_request_http_accepts_selections_and_rejects_forged_snapshot(db, client, sign_in):
+    product_id, _ = catering_product(db)
+    _, customer = sign_in()
+    body = request() | {"catalogueItems": [{"productId": product_id, "quantity": 20}]}
+    created = client.post("/api/v1/events", json=body, headers=customer | {"Idempotency-Key": str(uuid4())})
+    assert created.status_code == 201, created.text
+    assert created.json()["request"]["catalogueItems"][0]["unitMinor"] == 700
+    body["catalogueItems"][0]["unitMinor"] = 1
+    rejected = client.post("/api/v1/events", json=body, headers=customer | {"Idempotency-Key": str(uuid4())})
+    assert rejected.status_code == 422, rejected.text
+
+
+def test_catering_rejects_ambiguous_legacy_product_price(db, event_fixture):
+    service, customer, _, _ = event_fixture
+    product_id, _ = catering_product(db)
+    with db.transaction() as conn:
+        conn.execute("""
+            INSERT INTO variant (id, product_id, name, flavour, unit_minor, prep_minutes, available)
+            VALUES (%s, %s, 'Large', 'Chocolate', 1200, 30, true)
+        """, (uuid4(), product_id))
+    reject("VALIDATION", lambda: service.submit_event_request(customer, request() | {
+        "catalogueItems": [{"productId": product_id, "quantity": 20}],
+    }, context()))
 
 
 def test_lead_boundary_owned_paging_and_durable_intent(db, dsns, clock, event_fixture):

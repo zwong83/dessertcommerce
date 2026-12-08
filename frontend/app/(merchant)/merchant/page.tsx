@@ -4,10 +4,10 @@ import { Logout } from "@/ui/logout";
 import { Icon, type IconName } from "@/ui/icons";
 
 const tasks: { href: string; title: string; description: string; icon: IconName }[] = [
-  { href: "/merchant/work?kind=EVENT", title: "Dessert table bookings", description: "Review enquiries, prepare quotes and follow up on confirmed events.", icon: "spark" },
+  { href: "/merchant/work?kind=EVENT", title: "Catering bookings", description: "Review enquiries, prepare quotes and follow up on confirmed events.", icon: "spark" },
   { href: "/merchant/work?kind=PROOF", title: "Payment proof", description: "Review transfer evidence before confirming a receipt.", icon: "inbox" },
   { href: "/merchant/capacity", title: "Production calendar", description: "Plan available quantities, closures and event commitments.", icon: "calendar" },
-  { href: "/merchant/catalog", title: "Product catalogue", description: "Manage desserts, variants, prices and photos.", icon: "cake" },
+  { href: "/merchant/catalog", title: "Product catalogue", description: "Manage products, prices, photos and catering minimums.", icon: "cake" },
   { href: "/merchant/work?kind=NOTICE", title: "Notice follow-up", description: "Find delivery issues that need a response.", icon: "list" },
   { href: "/merchant/reports", title: "Reports", description: "Review verified receipts, refunds and order activity.", icon: "chart" },
 ];

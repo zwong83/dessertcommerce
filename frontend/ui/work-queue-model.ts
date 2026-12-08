@@ -20,7 +20,7 @@ export const workCategories: WorkCategory[] = [
   },
   {
     kind: "EVENT",
-    title: "Dessert table events",
+    title: "Catering events",
     description: "Bookings & service",
     icon: "cake",
   },

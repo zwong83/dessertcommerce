@@ -38,10 +38,11 @@ function form(fields: Record<string, string>) {
   return data;
 }
 const quoteInput = quotePayload(form(quoteFields), ["equipment"], now);
+const { catalogueItems: _catalogueItems, ...requestSnapshot } = requestPayload(form(requested), new Date(now));
 const { invoiceLines: _invoiceLines, ...quoteWithoutLines } = quoteInput;
 const event: EventBooking = {
   id: eventId, number: "EVT-SYNTHETIC", version: 8, status: "QUOTED",
-  request: requestPayload(form(requested), new Date(now)), allowedActions: ["ACCEPT_QUOTE", "CANCEL"],
+  request: requestSnapshot, allowedActions: ["ACCEPT_QUOTE", "CANCEL"],
   quote: {
     ...quoteWithoutLines, id: quoteId, version: 4, status: "OFFERED", issuedAt: "2026-12-01T02:00:00Z", depositMinor: 2, balanceMinor: 1,
     equipment: [{ ...quoteInput.equipment[0], id: equipmentId }], termsText: "Synthetic terms",
@@ -92,6 +93,24 @@ test("event requests allow omitted preferences while preserving the API's None r
   assert.throws(() => requestPayload(form({ ...requested, specialRequirements: "x".repeat(1001) }), new Date(now)));
 });
 
+test("catering requests carry catalogue IDs and quantities without trusting displayed prices", () => {
+  const selected = [{ product: { id: id(40), name: "Chocolate tart", unitMinor: 700, cateringMinQuantity: 20 }, quantity: "20" }];
+  const input = requestPayload(form(requested), new Date(now), selected);
+  assert.deepEqual(input.catalogueItems, [{ productId: id(40), quantity: 20 }]);
+  assert.equal("catalogueItems" in requestPayload(form(requested), new Date(now)), false);
+});
+
+test("catering quantities respect each product's minimum and reject duplicate or unavailable selections", () => {
+  const product = { id: id(40), name: "Chocolate tart", unitMinor: 700, cateringMinQuantity: 30 };
+  for (const quantity of ["", "0", "1", "29", "30.5", "1000"]) {
+    assert.throws(() => requestPayload(form(requested), new Date(now), [{ product, quantity }]), /Chocolate tart/);
+  }
+  assert.deepEqual(requestPayload(form(requested), new Date(now), [{ product, quantity: "30" }]).catalogueItems,
+    [{ productId: id(40), quantity: 30 }]);
+  assert.throws(() => requestPayload(form(requested), new Date(now), [{ product, quantity: "30" }, { product, quantity: "30" }]), /once/);
+  assert.throws(() => requestPayload(form(requested), new Date(now), [{ product: { ...product, unitMinor: null }, quantity: "30" }]), /available/);
+});
+
 test("quote payload checks offered schedule, coverage, positive split inputs and both deadline rules", () => {
   assert.equal(quoteInput.totalMinor, 3);
   assert.deepEqual(quoteInput.equipment, [{ name: "Display stand", quantity: 4 }]);
@@ -129,6 +148,20 @@ test("rendered event schedules and immutable quote terms keep request, proposal,
   assert.match(offered, /Display stand/);
   assert.match(offered, /Synthetic terms/);
   assert.match(offered, /Quoted balance grace ends/);
+});
+
+test("customer and merchant event details show original catalogue snapshots without changing quote totals", () => {
+  const selectedEvent: EventBooking = { ...event, request: { ...event.request, catalogueItems: [
+    { productId: id(40), quantity: 20, name: "Original chocolate tart", unitMinor: 700, cateringMinQuantity: 20 },
+  ] } };
+  for (const view of [EventDetails, CustomerEventOverview]) {
+    const markup = renderToStaticMarkup(createElement(view, { event: selectedEvent }));
+    assert.match(markup, /Original chocolate tart/);
+    assert.match(markup, /20/);
+    assert.match(markup, /140\.00/);
+    assert.match(markup, /merchant’s quote/);
+    assert.doesNotMatch(renderToStaticMarkup(createElement(view, { event })), /Requested catering menu/);
+  }
 });
 
 test("customer event views distinguish requested, suggested and confirmed schedules", () => {

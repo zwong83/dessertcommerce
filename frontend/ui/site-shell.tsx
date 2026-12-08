@@ -9,7 +9,7 @@ type NavItem = { href: string; label: string; icon: IconName };
 
 const shopNav: NavItem[] = [
   { href: "/shop", label: "Shop", icon: "cake" },
-  { href: "/events", label: "Dessert tables", icon: "spark" },
+  { href: "/events", label: "Catering", icon: "spark" },
   { href: "/orders", label: "Orders", icon: "list" },
   { href: "/cart", label: "Cart", icon: "bag" },
 ];

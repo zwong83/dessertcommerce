@@ -1,5 +1,6 @@
 import type { AdminOrder, Charge, Order } from "./standard-model";
 import { fulfilmentNames, label, localTime, money, orderStatuses } from "./standard-model";
+import { productLabel } from "./product-label";
 
 export function Time({ at }: { at: string }) {
   return <time dateTime={at}>{localTime(at)}</time>;
@@ -29,7 +30,7 @@ export function OrderDetails({ order, contactPhone }: { order: Order | AdminOrde
         <h2>Order details</h2>
         <p>{order.contactName} · {contactPhone}{order.notificationEmail && <> · {order.notificationEmail}</>}</p>
         <ul className="item-list">
-          {order.items.map(item => <li key={item.variantId}>{item.quantity} × {item.product} · {item.variant} · {item.flavour} · {money(item.unitMinor)} each</li>)}
+          {order.items.map(item => <li key={item.variantId}>{item.quantity} × {productLabel(item.product, item.variant, item.flavour)} · {money(item.unitMinor)} each</li>)}
         </ul>
         <p>Subtotal {money(order.subtotalMinor)}</p>
         {order.feeMinor !== null && <p>Delivery fee {money(order.feeMinor)}</p>}

@@ -1986,14 +1986,53 @@
                         "type": "null"
                       }
                     ]
+                  },
+                  "description": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 2000
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "cateringMinQuantity": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 999,
+                    "default": 20
+                  },
+                  "unitMinor": {
+                    "anyOf": [
+                      {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 999999999
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ],
+                    "description": "Single product price in sen. Null for an unpriced draft or a legacy product requiring conversion."
+                  },
+                  "prepMinutes": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 10080
+                  },
+                  "cateringEnabled": {
+                    "type": "boolean",
+                    "description": "Include in catering. Omission preserves the saved setting."
                   }
                 },
                 "required": [
                   "name",
                   "status",
-                  "variants",
                   "imageRefs"
-                ]
+                ],
+                "description": "Provide unitMinor for the single-price editor, or variants for legacy clients, never both. Omitted description, cateringEnabled, cateringMinQuantity and prepMinutes preserve existing values. A listed product requires a price and category. Normal orders start at one; catering uses cateringMinQuantity. Catering selections require cateringEnabled to be true."
               }
             }
           }
@@ -2593,15 +2632,39 @@
                       "type": "object",
                       "additionalProperties": false,
                       "properties": {
-                        "description": { "type": "string", "minLength": 1, "maxLength": 200 },
-                        "quantity": { "type": "integer", "minimum": 1, "maximum": 9999 },
-                        "unitPriceMinor": { "type": "integer", "minimum": 1, "maximum": 999999999 }
+                        "description": {
+                          "type": "string",
+                          "minLength": 1,
+                          "maxLength": 200
+                        },
+                        "quantity": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 9999
+                        },
+                        "unitPriceMinor": {
+                          "type": "integer",
+                          "minimum": 1,
+                          "maximum": 999999999
+                        }
                       },
-                      "required": ["description", "quantity", "unitPriceMinor"]
+                      "required": [
+                        "description",
+                        "quantity",
+                        "unitPriceMinor"
+                      ]
                     }
                   },
-                  "billingName": { "type": "string", "minLength": 1, "maxLength": 120 },
-                  "billingAddress": { "type": "string", "minLength": 1, "maxLength": 500 },
+                  "billingName": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120
+                  },
+                  "billingAddress": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
                   "equipment": {
                     "type": "array",
                     "items": {
@@ -5934,6 +5997,53 @@
                 "type": "null"
               }
             ]
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cateringMinQuantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999,
+            "default": 20
+          },
+          "unitMinor": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 999999999
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Single product price in sen. Null for an unpriced draft or a legacy product requiring conversion."
+          },
+          "prepMinutes": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 10080
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "cateringEnabled": {
+            "type": "boolean",
+            "default": true,
+            "description": "Whether this product is offered for catering. Normal ordering is unaffected."
           }
         },
         "required": [
@@ -5943,7 +6053,12 @@
           "variants",
           "imageRefs",
           "version",
-          "category"
+          "category",
+          "description",
+          "cateringMinQuantity",
+          "unitMinor",
+          "prepMinutes",
+          "cateringEnabled"
         ]
       },
       "Cart": {
@@ -6696,6 +6811,14 @@
             "type": "string",
             "format": "email",
             "maxLength": 254
+          },
+          "catalogueItems": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/CateringCatalogueItem"
+            },
+            "description": "Optional products from the shared published catalogue. Product IDs must be unique. Each quantity must meet its current catering minimum; omission or an empty list permits a custom catering request. Merchant quotation determines the payable price."
           }
         },
         "required": [
@@ -6790,16 +6913,33 @@
               "type": "object",
               "additionalProperties": false,
               "properties": {
-                "description": { "type": "string" },
-                "quantity": { "type": "integer" },
-                "unitPriceMinor": { "type": "integer" },
-                "amountMinor": { "type": "integer" }
+                "description": {
+                  "type": "string"
+                },
+                "quantity": {
+                  "type": "integer"
+                },
+                "unitPriceMinor": {
+                  "type": "integer"
+                },
+                "amountMinor": {
+                  "type": "integer"
+                }
               },
-              "required": ["description", "quantity", "unitPriceMinor", "amountMinor"]
+              "required": [
+                "description",
+                "quantity",
+                "unitPriceMinor",
+                "amountMinor"
+              ]
             }
           },
-          "billingName": { "type": "string" },
-          "billingAddress": { "type": "string" },
+          "billingName": {
+            "type": "string"
+          },
+          "billingAddress": {
+            "type": "string"
+          },
           "equipment": {
             "type": "array",
             "items": {
@@ -6903,7 +7043,7 @@
             ]
           },
           "request": {
-            "$ref": "#/components/schemas/EventRequest"
+            "$ref": "#/components/schemas/EventRequestSnapshot"
           },
           "quote": {
             "anyOf": [
@@ -8749,7 +8889,7 @@
             ]
           },
           "request": {
-            "$ref": "#/components/schemas/EventRequest"
+            "$ref": "#/components/schemas/EventRequestSnapshot"
           },
           "quote": {
             "anyOf": [
@@ -9240,6 +9380,149 @@
           "noTransferSent"
         ],
         "description": "Explicit confirmation that the customer has not sent a payment. This does not override recorded or disputed evidence."
+      },
+      "CateringCatalogueItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999
+          }
+        },
+        "required": [
+          "productId",
+          "quantity"
+        ]
+      },
+      "CateringCatalogueItemSnapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "productId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "unitMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999999999
+          },
+          "cateringMinQuantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 999
+          }
+        },
+        "required": [
+          "productId",
+          "quantity",
+          "name",
+          "unitMinor",
+          "cateringMinQuantity"
+        ]
+      },
+      "EventRequestSnapshot": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "eventDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "startAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expectedEndAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "setupReadyAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "venue": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "guestCount": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000
+          },
+          "budgetMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999999999
+          },
+          "occasion": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "theme": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "specialRequirements": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1000
+          },
+          "contactName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "phone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 24
+          },
+          "notificationEmail": {
+            "type": "string",
+            "format": "email",
+            "maxLength": 254
+          },
+          "catalogueItems": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/CateringCatalogueItemSnapshot"
+            },
+            "description": "Optional products from the shared published catalogue. Product IDs must be unique. Each quantity must meet its current catering minimum; omission or an empty list permits a custom catering request. Merchant quotation determines the payable price."
+          }
+        },
+        "required": [
+          "eventDate",
+          "startAt",
+          "expectedEndAt",
+          "setupReadyAt",
+          "venue",
+          "guestCount",
+          "budgetMinor",
+          "occasion",
+          "theme",
+          "specialRequirements",
+          "contactName",
+          "phone"
+        ]
       }
     },
     "responses": {

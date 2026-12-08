@@ -1,1 +1,1 @@
-"""Dessert-table event application, quotation, and service."""
+"""Catering event application, quotation, and service."""

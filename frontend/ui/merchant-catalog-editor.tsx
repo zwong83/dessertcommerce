@@ -4,73 +4,25 @@ import { LoadingToast } from "@/ui/loading-toast";
 
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { CatalogueProblem, ProductIdentityFields, useCatalogueCommand } from "./merchant-catalog";
+import { CatalogueProblem, useCatalogueCommand } from "./merchant-catalog";
 import { ErrorMessage } from "./error-message";
 import { Icon } from "./icons";
 import { GalleryEditor, SavedGallery } from "./merchant-catalog-gallery";
 import {
-  CatalogueError, addStagedPhoto, cataloguePath, maxPhotos, movePhoto, photoIssue, prepareProductUpdate, publicationActions,
+  CatalogueError, addStagedPhoto, cataloguePath, maxPhotos, movePhoto, photoIssue, publicationActions,
   readProduct, stagePhoto, statusNames, updateProduct,
-  type FieldIssues, type MerchantSession, type Product, type ProductStatus, type VariantFields,
+  type FieldIssues, type MerchantSession, type Product, type ProductStatus,
 } from "./merchant-catalog-model";
 
-function variantFields(product: Product): VariantFields[] {
-  return product.variants.map(variant => ({
-    key: variant.id, id: variant.id, name: variant.name, flavour: variant.flavour,
-    price: (variant.unitMinor / 100).toFixed(2), prep: String(variant.prepMinutes), available: variant.available,
-  }));
-}
-
-function inputProblem(issues: FieldIssues, field: string) {
-  return issues[field] ? { "aria-invalid": true, "aria-describedby": field + "-error" } as const : {};
-}
-
-const variantInputs = [
-  { name: "name", label: "Variant name", limit: 120, field: "name", inputMode: "text" },
-  { name: "flavour", label: "Flavour", limit: 120, field: "flavour", inputMode: "text" },
-  { name: "price", label: "Price (MYR)", limit: 10, field: "unitMinor", inputMode: "decimal" },
-  { name: "prep", label: "Preparation (minutes)", limit: 5, field: "prepMinutes", inputMode: "numeric" },
-] as const;
-
-function VariantEditor({ index, variant, issues, change, remove }: {
-  index: number;
-  variant: VariantFields;
-  issues: FieldIssues;
-  change: (value: Partial<VariantFields>) => void;
-  remove: () => void;
-}) {
-  return (
-    <fieldset className="product-variant-card">
-      <legend>Variant {index + 1}</legend>
-      <div className="product-variant-fields">
-      {variantInputs.map(({ name, label, limit, field, inputMode }) => {
-        const id = `variants.${index}.${field}`;
-        return (
-          <div className="product-field" key={name}>
-            <label htmlFor={id}>{label}</label>
-            <input id={id} value={variant[name]} inputMode={inputMode} maxLength={limit} required
-              onChange={event => change({ [name]: event.target.value })} {...inputProblem(issues, id)} />
-            {issues[id] && <span className="product-field-error" id={id + "-error"}>{issues[id]}</span>}
-          </div>
-        );
-      })}
-      </div>
-      <div className="product-variant-footer">
-        <label className="product-availability">
-          <input type="checkbox" checked={variant.available}
-            onChange={event => change({ available: event.target.checked })} /> Available to order when listed
-        </label>
-      {!variant.id && <button className="button-quiet" type="button" onClick={remove} aria-label={`Remove new variant ${index + 1}`}>Remove new variant</button>}
-      </div>
-    </fieldset>
-  );
-}
+import { ProductBasicsFields, ProductCategoryPicker } from "./merchant-product-wizard";
+import { editorBasicsIssues, flatProductInput, productBasics } from "./merchant-product-wizard-model";
+import { readCatalogue } from "./merchant-catalog-filters";
 
 function EditProduct({ product: initialProduct, session }: { product: Product; session: MerchantSession }) {
   const [saved, setSaved] = useState(initialProduct);
-  const [name, setName] = useState(saved.name);
+  const [basics, setBasics] = useState(() => productBasics(saved));
   const [category, setCategory] = useState(saved.category ?? "");
-  const [variants, setVariants] = useState(() => variantFields(saved));
+  const [categories, setCategories] = useState<string[]>(saved.category ? [saved.category] : []);
   const [ids, setIds] = useState(saved.imageRefs);
   const [target, setTarget] = useState<ProductStatus | null>(null);
   const [localIssues, setLocalIssues] = useState<FieldIssues>({});
@@ -83,12 +35,11 @@ function EditProduct({ product: initialProduct, session }: { product: Product; s
   const statusRegion = useRef<HTMLParagraphElement>(null);
   const confirmButton = useRef<HTMLButtonElement>(null);
   const publicationButton = useRef<HTMLButtonElement | null>(null);
-  const focusNewVariant = useRef(false);
   const command = useCatalogueCommand(session);
   const archived = saved.status === "ARCHIVED";
   const action = publicationActions[saved.status].find(item => item.to === target);
-  const dirty = name !== saved.name || category !== (saved.category ?? "")
-    || JSON.stringify(variants) !== JSON.stringify(variantFields(saved)) || JSON.stringify(ids) !== JSON.stringify(saved.imageRefs);
+  const dirty = category !== (saved.category ?? "")
+    || JSON.stringify(basics) !== JSON.stringify(productBasics(saved)) || JSON.stringify(ids) !== JSON.stringify(saved.imageRefs);
   const locked = command.busy || !!command.retry;
   const atRisk = dirty || locked || conflict;
   const issues = { ...localIssues };
@@ -104,11 +55,12 @@ function EditProduct({ product: initialProduct, session }: { product: Product; s
   }, [target]);
 
   useEffect(() => {
-    if (focusNewVariant.current) {
-      focusNewVariant.current = false;
-      document.getElementById(`variants.${variants.length - 1}.name`)?.focus();
-    }
-  }, [variants.length]);
+    const controller = new AbortController();
+    void readCatalogue(controller.signal).then(products => {
+      if (!controller.signal.aborted) setCategories([...new Set(products.map(product => product.category).filter((value): value is string => !!value))].sort());
+    }).catch(() => {});
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (!atRisk) return;
@@ -124,9 +76,8 @@ function EditProduct({ product: initialProduct, session }: { product: Product; s
 
   function loadSaved(product: Product) {
     setSaved(product);
-    setName(product.name);
+    setBasics(productBasics(product));
     setCategory(product.category ?? "");
-    setVariants(variantFields(product));
     setIds(product.imageRefs);
     setTarget(null);
     setLatest(null);
@@ -164,13 +115,12 @@ function EditProduct({ product: initialProduct, session }: { product: Product; s
     setNotice("");
     const submitter = (event.nativeEvent as SubmitEvent).submitter;
     const status = submitter === confirmButton.current && action ? action.to : saved.status;
-    const prepared = prepareProductUpdate(name, category, status, variants, ids);
-    if (!prepared.input) {
-      setLocalIssues(prepared.issues);
+    const nextIssues = editorBasicsIssues(saved, basics, status, category);
+    if (Object.keys(nextIssues).length) {
+      setLocalIssues(nextIssues);
       return;
     }
-
-    const { input } = prepared;
+    const input = flatProductInput(basics, category, status, ids);
     const key = crypto.randomUUID();
     void command.execute({ label: "Retry product save", run: async csrfToken => {
       try {
@@ -214,10 +164,10 @@ function EditProduct({ product: initialProduct, session }: { product: Product; s
       <p className="product-breadcrumb"><Link href={cataloguePath} onNavigate={event => {
         if (atRisk && !window.confirm("Leave the editor and lose unsaved changes or pending retries?")) event.preventDefault();
       }}>← Back to catalogue</Link></p>
-      <div className="page-heading product-editor-heading"><div><p className="eyebrow">Catalogue / Product editor</p><h1>{saved.name}</h1><p>Manage the details, choices and photos your customers see.</p></div>
+      <div className="page-heading product-editor-heading"><div><p className="eyebrow">Catalogue / Product editor</p><h1>{saved.name}</h1><p>Manage the details, price and photos your customers see.</p></div>
         <div className="product-editor-meta"><span className="product-status" data-status={saved.status}>{statusNames[saved.status]}</span><span>Version {saved.version}</span>{dirty && <span className="product-unsaved">Unsaved changes</span>}</div>
       </div>
-      <nav className="product-section-nav" aria-label="Product sections"><a href="#product-details">Details</a><a href="#variants">Variants</a><a href="#imageRefs">Photos</a><a href="#publication">Publication</a></nav>
+      <nav className="product-section-nav" aria-label="Product sections"><a href="#product-details">Details</a><a href="#imageRefs">Photos</a><a href="#publication">Publication</a></nav>
       <p className={notice ? "product-notice" : "visually-hidden"} ref={statusRegion} tabIndex={-1} role="status">{notice}</p>
       {command.error && <CatalogueProblem error={command.error} focus>
         {!conflict && !command.retry && <p>Your draft remains in the editor.</p>}
@@ -226,10 +176,8 @@ function EditProduct({ product: initialProduct, session }: { product: Product; s
           <ErrorMessage key={JSON.stringify(issues)} focus={!command.error}>
             <p>Review the highlighted fields.</p>
             <ul>{Object.entries(issues).map(([field, issue]) => {
-              const variantField = /^variants\.\d+\.(name|flavour|unitMinor|prepMinutes)$/.test(field);
-              const anchor = variantField || ["name", "category", "imageRefs"].includes(field) ? field
-                : field.startsWith("variants") ? "variants" : null;
-              return <li key={field}>{anchor ? <a href={"#" + anchor}>{issue}</a> : issue}</li>;
+              const anchor = field === "category" ? "product-details" : field === "imageRefs" ? "imageRefs" : `edit-${field}`;
+              return <li key={field}><a href={"#" + anchor}>{issue}</a></li>;
             })}</ul>
           </ErrorMessage>
       )}
@@ -259,13 +207,9 @@ function EditProduct({ product: initialProduct, session }: { product: Product; s
             <div>
               <p>{latest.name} · {latest.category ?? "Uncategorized"} · {statusNames[latest.status]} · Version {latest.version}</p>
               <details>
-                <summary>Review latest variants and saved gallery</summary>
-                {latest.variants.length > 0 && (
-                  <ul>{latest.variants.map(variant => (
-                    <li key={variant.id}>{variant.name} · {variant.flavour} · RM {(variant.unitMinor / 100).toFixed(2)}
-                      {" · "}{variant.prepMinutes} min · {variant.available ? "Available" : "Unavailable"}</li>
-                  ))}</ul>
-                )}
+                <summary>Review latest details and saved gallery</summary>
+                <p>{latest.unitMinor === null ? "Price not set" : `RM ${(latest.unitMinor / 100).toFixed(2)}`} · {latest.cateringEnabled ? `Catering minimum: ${latest.cateringMinQuantity}` : "Not included in catering"}</p>
+                {latest.description && <p>{latest.description}</p>}
                 <SavedGallery productId={saved.id} ids={latest.imageRefs} />
               </details>
               <button type="button" disabled={checking} onClick={() => {
@@ -278,36 +222,18 @@ function EditProduct({ product: initialProduct, session }: { product: Product; s
           )}
         </section>
       )}
-      <form className="product-editor-form" onSubmit={submit}>
+      <form className="product-editor-form" onSubmit={submit} noValidate>
         <fieldset disabled={locked || archived} className="product-fieldset-reset">
           <legend className="visually-hidden">Edit product</legend>
           <div className="product-editor-layout"><div className="product-editor-main">
           <section id="product-details" className="surface product-editor-section" aria-labelledby="product-details-heading">
           <div className="product-section-heading"><span className="product-section-icon"><Icon name="cake" size={22} /></span><div><h2 id="product-details-heading">Product details</h2><p>The essentials for your menu.</p></div></div>
-          <ProductIdentityFields name={name} category={category} issues={issues}
-            onName={value => { setName(value); clearIssues(); }} onCategory={value => { setCategory(value); clearIssues(); }} />
-          </section>
-          <section className="surface product-editor-section" id="variants" tabIndex={-1} aria-labelledby="variants-heading">
-            <div className="product-section-heading"><span className="product-section-icon"><Icon name="grid" size={22} /></span><div><h2 id="variants-heading">Variants &amp; flavours</h2><p>Set a price and preparation time for each choice.</p></div><span className="product-count">{variants.length} / 100</span></div>
-            <p className="product-section-help">Turn off availability to retire an existing variant while keeping its purchase history.</p>
-            {issues.variants && <p>{issues.variants}</p>}
-            {variants.length === 0 && <div className="product-empty"><Icon name="cake" size={28} /><h3>Every dessert needs a choice</h3><p>Add your first variant with a flavour, price and preparation time.</p></div>}
-            {variants.map((variant, index) => (
-              <VariantEditor key={variant.key} index={index} variant={variant} issues={issues}
-                change={value => { clearIssues(); setVariants(current => current.map(item => item.key === variant.key ? { ...item, ...value } : item)); }}
-                remove={() => {
-                  clearIssues();
-                  setVariants(current => current.filter(item => item.key !== variant.key));
-                  document.getElementById("add-variant")?.focus();
-                }} />
-            ))}
-            <button className="button-secondary product-add-variant" type="button" id="add-variant" disabled={variants.length >= 100} onClick={() => {
-              clearIssues();
-              focusNewVariant.current = true;
-              const variant = { key: crypto.randomUUID(), name: "", flavour: "", price: "", prep: "", available: true };
-              setVariants(current => [...current, variant]);
-            }}>Add variant</button>
-            {variants.length >= 100 && <p>Variant limit reached. Reuse an existing variant if needed.</p>}
+          <div className="wizard-basics-fields">
+            <ProductCategoryPicker value={category} categories={categories} issue={issues.category}
+              change={value => { setCategory(value); clearIssues(); }} disabled={locked || archived} />
+            <ProductBasicsFields prefix="edit" value={basics} issues={issues} showPreparation
+              change={value => { setBasics(current => ({ ...current, ...value })); clearIssues(); }} />
+          </div>
           </section>
           <fieldset disabled={conflict} className="product-fieldset-reset">
             <GalleryEditor productId={saved.id} ids={ids} savedIds={saved.imageRefs}
@@ -322,7 +248,7 @@ function EditProduct({ product: initialProduct, session }: { product: Product; s
             <div className="product-publication-status"><span>Saved status</span><span className="product-status" data-status={saved.status}>{statusNames[saved.status]}</span></div>
             {archived ? <p>Archived products are read-only.</p> : (
               <>
-                <p className="product-section-help">Choose an action, then confirm. This also saves your details, variants and photos.</p>
+                <p className="product-section-help">Choose an action, then confirm. This also saves your details, price and photos.</p>
                 <div className="product-publication-actions">
                   {publicationActions[saved.status].map(item => (
                     <button className="button-secondary" data-destructive={item.to === "ARCHIVED" || undefined} key={item.to} type="button" disabled={conflict} aria-pressed={item.to === target}

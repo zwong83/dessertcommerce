@@ -13,6 +13,7 @@ import {
 const product: Product = {
   id: "8e109917-7b8e-4ba1-8765-cbfae1af7192", name: "Lemon tart",
   category: "Tarts", status: "DRAFT", variants: [], imageRefs: ["cover", "second"], version: 3,
+  description: null, cateringEnabled: true, cateringMinQuantity: 20, unitMinor: null, prepMinutes: null,
 };
 const variant = {
   key: "tart", id: "6d7e2155-8cf9-460a-b4f5-70cb9e079f84", name: "Box of 4",

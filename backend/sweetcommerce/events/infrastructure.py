@@ -7,8 +7,9 @@ from psycopg.types.json import Jsonb
 
 from ..capacity.infrastructure import database_time, lock_capacity_dates
 from ..capacity.order import bump_capacity_impact
+from ..catalogue.infrastructure import read_product
 from ..db import one, rows
-from ..problems import Problem
+from ..problems import Problem, validation
 from ..settlement.infrastructure import enqueue_work
 from .domain import DAY, instant, local_day, missing, wire
 
@@ -55,6 +56,7 @@ def submission(conn, actor_id, key, request, now, check):
         return existing["id"], False
 
     check(request, now)
+    snapshot = catering_snapshot(conn, request)
     event_id = uuid4()
     conn.execute("""
         INSERT INTO event_application
@@ -62,8 +64,27 @@ def submission(conn, actor_id, key, request, now, check):
              start_at, expected_end_at, setup_ready_at, request_snapshot, created_at, updated_at)
         VALUES (%s, %s, %s, %s, %s, 'APPLIED', %s, %s, %s, %s, %s, %s, %s)
     """, (event_id, f"EV-{event_id.hex.upper()}", actor_id, key, digest, request["eventDate"], request["startAt"],
-          request["expectedEndAt"], request["setupReadyAt"], Jsonb(request), now, now))
+          request["expectedEndAt"], request["setupReadyAt"], Jsonb(snapshot), now, now))
     return event_id, True
+
+
+def catering_snapshot(conn, request):
+    if not request.get("catalogueItems"):
+        return request
+    selected = []
+    for item in request["catalogueItems"]:
+        product = read_product(conn, item["productId"], True)
+        if not product["cateringEnabled"]:
+            raise validation(f"{product['name']} is not available for catering. Remove it from your catering menu.")
+        price, minimum = product["unitMinor"], product["cateringMinQuantity"]
+        if price is None:
+            raise validation("Choose a catering product with a published price.")
+        if item["quantity"] < minimum:
+            raise validation(f"Order at least {minimum} of {product['name']} for catering.")
+        selected.append({
+            **item, "name": product["name"], "unitMinor": price, "cateringMinQuantity": minimum,
+        })
+    return {**request, "catalogueItems": selected}
 
 
 def list_events(conn, account_id, limit, cursor):

@@ -8,10 +8,9 @@ import { Icon } from "./icons";
 import { MerchantProductCard } from "./merchant-catalog-card";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  CatalogueError, cataloguePath, createProduct, productPagePath, refreshMerchantSession, statusNames,
+  CatalogueError, refreshMerchantSession, statusNames,
   type MerchantSession, type Product,
 } from "./merchant-catalog-model";
 
@@ -101,68 +100,7 @@ export function ProductIdentityFields({ name, category, onName, onCategory, issu
   );
 }
 
-export function MerchantProductDraft(session: MerchantSession) {
-  const router = useRouter();
-  const [name, setName] = useState("");
-  const [category, setCategory] = useState("");
-  const [nameIssue, setNameIssue] = useState("");
-  const [createdId, setCreatedId] = useState<string | null>(null);
-  const command = useCatalogueCommand(session);
-  const field = command.error?.problem?.fieldErrors?.[0]?.field;
-  const issues = field && command.error ? { [field]: command.error.message } : { name: nameIssue };
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (command.busy || command.retry || createdId) return;
-    if (!name.trim()) {
-      command.clearError();
-      setNameIssue("Enter a product name.");
-      event.currentTarget.querySelector("input")?.focus();
-      return;
-    }
-    const input = { name: name.trim(), category: category.trim() || null };
-    const key = crypto.randomUUID();
-    void command.execute({ label: "Retry draft creation", run: async csrfToken => {
-      const product = await createProduct(input, csrfToken, key);
-      setCreatedId(product.id);
-      router.replace(productPagePath(product.id));
-    } });
-  }
-
-  return (
-    <>
-      {command.error && <CatalogueProblem error={command.error} />}
-      {!command.error && nameIssue && <ErrorMessage>{nameIssue}</ErrorMessage>}
-      {command.retry && (
-        <p>{command.error?.needsSignIn ? "Sign in to the same merchant account, then retry." :
-          "The draft may already exist. Retry this request to recover it without creating a duplicate."}</p>
-      )}
-      <div className="product-draft-layout">
-      <form className="surface product-basics-card" onSubmit={submit}>
-        <fieldset className="product-fieldset-reset" disabled={command.busy || !!command.retry || !!createdId}>
-          <legend className="visually-hidden">Draft details</legend>
-          <div className="product-section-heading"><span className="product-section-icon"><Icon name="cake" size={22} /></span><div><h2>Product basics</h2><p>Give your new dessert a name and a place on your menu.</p></div></div>
-          <ProductIdentityFields name={name} category={category} issues={issues}
-            onName={value => { setName(value); setNameIssue(""); command.clearError(); }}
-            onCategory={value => { setCategory(value); command.clearError(); }} />
-          <div className="product-save-bar"><p><Icon name="lock" size={16} /> Drafts stay private until you list them.</p><button type="submit">{command.busy ? "Creating draft…" : "Create draft"}<Icon name="arrow" size={16} /></button></div>
-        </fieldset>
-      </form>
-      <aside className="surface product-draft-guide" aria-labelledby="draft-next"><p className="eyebrow">From idea to menu</p><h2 id="draft-next">A little prep, then publish.</h2>
-        <ol><li><span>01</span><div><h3>Create your draft</h3><p>Start with a name. You can change these details later.</p></div></li>
-          <li><span>02</span><div><h3>Add the delicious details</h3><p>Set variants, flavours and prices, then add your photos.</p></div></li>
-          <li><span>03</span><div><h3>Review and list</h3><p>Add a category and an available variant before listing for customers.</p></div></li></ol>
-      </aside>
-      </div>
-      {command.retry && (
-        <button type="button" disabled={command.busy} onClick={() => command.retry && void command.execute(command.retry)}>
-          {command.retry.label}
-        </button>
-      )}
-      <p role="status">{createdId && <>Draft created. <Link href={productPagePath(createdId)}>Open editor</Link></>}</p>
-    </>
-  );
-}
+export { MerchantProductDraft } from "./merchant-product-wizard";
 
 export function MerchantCatalogue({ csrfToken }: { csrfToken: string }) {
   const [filters, setFilters] = useState<CatalogueFilters>(defaultCatalogueFilters);
@@ -204,7 +142,6 @@ export function MerchantCatalogue({ csrfToken }: { csrfToken: string }) {
     ...(filters.search.trim() ? [{ key: "search" as const, label: `Search: ${filters.search.trim()}` }] : []),
     ...(filters.category ? [{ key: "category" as const, label: filters.category }] : []),
     ...(filters.status ? [{ key: "status" as const, label: statusNames[filters.status] }] : []),
-    ...(filters.photos ? [{ key: "photos" as const, label: filters.photos === "with" ? "With photos" : "Missing photos" }] : []),
   ];
 
   function changeFilter<K extends keyof CatalogueFilters>(key: K, value: CatalogueFilters[K]) {
@@ -245,16 +182,16 @@ export function MerchantCatalogue({ csrfToken }: { csrfToken: string }) {
               {filters.search && <button type="button" className="catalogue-search-clear" aria-label="Clear search"
                 onClick={() => { changeFilter("search", ""); searchInput.current?.focus(); }}><Icon name="close" size={18} /></button>}
             </div>
-            <p id="catalogue-search-help" className="catalogue-filter-help">Find a product by name, category, flavour or variant.</p>
+            <p id="catalogue-search-help" className="catalogue-filter-help">Find a product by name, category or description.</p>
           </div>
           <div className="catalogue-sort-field"><label htmlFor="catalogue-sort">Sort by</label>
             <Select id="catalogue-sort" value={filters.sort} onChange={event => changeFilter("sort", event.target.value as CatalogueFilters["sort"])}>
               <option value="name">Name: A–Z</option><option value="name-desc">Name: Z–A</option>
-              <option value="price-low">Starting price: low to high</option><option value="price-high">Starting price: high to low</option>
+              <option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option>
             </Select>
           </div>
         </div>
-        <div className="catalogue-filter-controls">
+        <div className="catalogue-filter-controls catalogue-filter-controls-simple">
           <div><label htmlFor="catalogue-category">Category</label>
             <Select id="catalogue-category" value={filters.category} disabled={!products} onChange={event => changeFilter("category", event.target.value)}>
               <option value="">All categories</option>
@@ -265,11 +202,6 @@ export function MerchantCatalogue({ csrfToken }: { csrfToken: string }) {
             <Select id="catalogue-status" value={filters.status} onChange={event => changeFilter("status", event.target.value as CatalogueFilters["status"])}>
               <option value="">All statuses</option>
               {Object.entries(statusNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-            </Select>
-          </div>
-          <div><label htmlFor="catalogue-photos">Product photos</label>
-            <Select id="catalogue-photos" value={filters.photos} onChange={event => changeFilter("photos", event.target.value as CatalogueFilters["photos"])}>
-              <option value="">All products</option><option value="with">With photos</option><option value="without">Missing photos</option>
             </Select>
           </div>
         </div>
@@ -290,21 +222,16 @@ export function MerchantCatalogue({ csrfToken }: { csrfToken: string }) {
       {products && !error?.needsSignIn && (
         <section id="catalogue-product-results" className="catalogue-results" aria-label="Catalogue results" aria-busy={busy}>
           {(busy || error) && <p className="catalogue-stale-note">Showing the last loaded catalogue. {error ? "Refresh to get the latest products." : "Updating products…"}</p>}
-          <dl className="catalogue-page-summary" aria-label="Catalogue summary">
-            <div><dt>Total products</dt><dd>{products.length}</dd></div>
-            <div><dt>Matching products</dt><dd>{matches.length}</dd></div>
-            <div><dt>Missing photos in results</dt><dd>{matches.filter(product => !product.imageRefs.length).length}</dd></div>
-          </dl>
           <div className="catalogue-section-heading catalogue-results-heading"><div>
             <h2 ref={resultsHeading} tabIndex={-1}>Your products</h2>
             <p>{matches.length ? `Showing ${start + 1}–${start + visible.length} of ${matches.length} products` : "No products to show"}
               {activeFilters.length > 0 && " · Filters applied"}</p></div>
-            <span className="capacity-status">{matches.length} {matches.length === 1 ? "product" : "products"}</span>
+            <span className="capacity-status" aria-label={`${matches.length} matched of ${products.length} products`}>{matches.length} / {products.length} products</span>
           </div>
           {matches.length === 0 ? <div className="surface catalogue-empty"><span className="catalogue-empty-icon"><Icon name={activeFilters.length ? "search" : "cake"} size={32} /></span>
             <h3>{activeFilters.length ? "No products match your filters" : "Your menu starts here"}</h3>
             <p>{activeFilters.length ? "Try a shorter search, choose another category, or clear your filters to see the whole menu."
-              : "Create your first product draft, then add photos, variants and prices before listing it."}</p>
+              : "Add your products, review their photos and prices, then save drafts or publish to your shop."}</p>
             {activeFilters.length ? <button className="button-secondary" type="button" onClick={clearFilters}>Clear all filters</button>
               : <Link className="button" href="/merchant/catalog/new">Add your first product <Icon name="arrow" size={16} /></Link>}
           </div> : <ul className="catalogue-product-grid" aria-label="Products">

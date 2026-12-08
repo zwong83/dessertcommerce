@@ -1,0 +1,14 @@
+.catalogue-filter-controls.catalogue-filter-controls-simple {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.catalogue-results-heading .capacity-status {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .catalogue-filter-controls.catalogue-filter-controls-simple {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

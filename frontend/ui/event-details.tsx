@@ -11,6 +11,21 @@ export function EventScheduleDetails({ schedule }: { schedule: EventSchedule }) 
   </ul>;
 }
 
+export function CateringMenuDetails({ request }: { request: EventBooking["request"] }) {
+  const items = request.catalogueItems ?? [];
+  if (!items.length) return null;
+  const estimate = items.reduce((sum, item) => sum + item.quantity * item.unitMinor, 0);
+  return <section className="event-panel">
+    <h2>Requested catering menu</h2>
+    <ul className="item-list">{items.map(item => <li key={item.productId}>
+      <strong>{item.name}</strong>
+      <p>{item.quantity} units × {money(item.unitMinor)} each · {money(item.quantity * item.unitMinor)}</p>
+    </li>)}</ul>
+    <p><strong>Product estimate at request: {money(estimate)}</strong></p>
+    <p className="event-muted">These are the products and prices saved with your request. The merchant’s quote confirms the final menu, services and total.</p>
+  </section>;
+}
+
 export function EventDetails({ event }: { event: EventBooking }) {
   const { request } = event;
   return <>
@@ -30,6 +45,7 @@ export function EventDetails({ event }: { event: EventBooking }) {
         <li>Requested end <Time at={request.expectedEndAt} /></li>
       </ul>
     </section>
+    <CateringMenuDetails request={request} />
     {event.alternativeSchedule && <section>
       <h2>Suggested alternate schedule</h2>
       <p>The merchant suggested these times for discussion. Check the quote or confirmed schedule for commitments.</p>

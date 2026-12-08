@@ -22,7 +22,7 @@ export default async function CustomerEventPage({ params }: { params: Promise<{ 
   const invoices = await readBackend<EventInvoices>("events/" + eventId + "/invoices");
   return <main className="customer-events-page customer-event-detail">
     <nav aria-label="Breadcrumb" className="customer-event-breadcrumb"><Link href="/events">Your events</Link><Icon name="chevronRight" size={14} /><span>{event.number}</span></nav>
-    <header className="customer-events-heading"><div><p className="eyebrow"><Icon name="spark" size={16} />YOUR DESSERT TABLE</p><h1>{event.request.occasion}</h1><p className="event-reference">Event {event.number}</p></div><CustomerEventStatus event={event} /></header>
+    <header className="customer-events-heading"><div><p className="eyebrow"><Icon name="spark" size={16} />YOUR CATERING EVENT</p><h1>{event.request.occasion}</h1><p className="event-reference">Event {event.number}</p></div><CustomerEventStatus event={event} /></header>
     <section className="event-next-step" aria-labelledby="event-update-title"><Icon name="inbox" size={22} /><div><h2 id="event-update-title">Latest update</h2><p>{customerEventStep(event)}</p></div></section>
     <nav className="customer-event-jump-nav" aria-label="Event sections"><a href="#event-details">Event details</a><a href="#event-quote-payments">Quote & payments</a><a href="#event-documents">Invoices</a></nav>
     <div id="event-details" className="event-anchor"><CustomerEventOverview event={event} /></div>
