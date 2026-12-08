@@ -11,13 +11,14 @@ import { useEffect, useRef, useState } from "react";
 import type { CountryCode } from "libphonenumber-js";
 import { internationalPhone } from "./account-phone";
 import { EventRequestFields, EventRequestGuide } from "./event-request-fields";
+import { CateringCataloguePicker } from "./event-catalogue-picker";
 import { prepareMutation, readStandard, StandardProblem } from "./standard-api";
 import { Confirm } from "./standard-forms";
 import { label, money, proofIssue, proofTypes, uuid, type Proof, type Session, type TransferAnswer } from "./standard-model";
 import { Time } from "./order-details";
 import { QuoteDetails } from "./event-details";
 import { EventFeedback, EventForm, useEventCommands, useEventDeadline, type EventCommands } from "./event-forms";
-import { acceptancePayload, balanceCutoff, eventCancellation, eventChargeNames, requestPayload, type EventBooking, type EventCharge } from "./event-model";
+import { acceptancePayload, balanceCutoff, eventCancellation, eventChargeNames, requestPayload, type CateringSelection, type EventBooking, type EventCharge } from "./event-model";
 
 async function requestOutcome(key: string) {
   try {
@@ -42,6 +43,7 @@ export function EventRequestForm({ session, minimumDate }: { session: Session; m
   const pendingCheck = useRef(false);
   const [country, setCountry] = useState<CountryCode>("MY");
   const [phone, setPhone] = useState("");
+  const [selections, setSelections] = useState<CateringSelection[]>([]);
 
   useEffect(() => {
     try {
@@ -109,13 +111,13 @@ export function EventRequestForm({ session, minimumDate }: { session: Session; m
           setNoOutcome(false);
         }}>Start a new request</button>
       </div>}
-    </section> : ready && <div className="event-request-layout"><EventForm commands={commands} legend="Dessert table request" submit="Send event request" className="event-request-form"
+    </section> : ready && <div className="event-request-layout"><EventForm commands={commands} legend="Catering request" submit="Send catering request" className="event-request-form"
       submitHint="We’ll review your details before sending a quote. You can follow your request in Your events."
       onSubmit={data => {
         const normalizedPhone = internationalPhone(phone, country);
         if (!normalizedPhone) throw new Error("Enter a valid contact phone number for the selected country code.");
         data.set("phone", normalizedPhone);
-        const json = requestPayload(data, new Date());
+        const json = requestPayload(data, new Date(), selections);
         const mutation = prepareMutation({ path: "events", json });
         try {
           sessionStorage.setItem(storageKey, mutation.key);
@@ -132,6 +134,7 @@ export function EventRequestForm({ session, minimumDate }: { session: Session; m
         });
       }}>
       <p className="event-request-required">All fields are required unless marked optional.</p>
+      <CateringCataloguePicker selections={selections} onChange={setSelections} />
       <EventRequestFields minimumDate={minimumDate} country={country} onCountryChange={setCountry} phone={phone} onPhoneChange={setPhone} />
     </EventForm><EventRequestGuide /></div>}
   </>;

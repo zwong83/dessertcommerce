@@ -15,7 +15,7 @@ def router(service, identity, origin):
     @routes.post("/events", status_code=201)
     async def submit_event(request: Request):
         actor = await run_in_threadpool(require_session, request, identity, origin, "CUSTOMER", write=True)
-        body = await read_object(request, domain.REQUEST_FIELDS)
+        body = await read_object(request, domain.REQUEST_FIELDS + domain.OPTIONAL_REQUEST_FIELDS)
         return await run_in_threadpool(service.submit_event_request, actor, body, _context(request))
 
     @routes.get("/events")

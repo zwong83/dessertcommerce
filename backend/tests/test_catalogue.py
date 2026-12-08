@@ -46,6 +46,144 @@ def command():
     return CatalogueCommand(str(uuid4()), "catalogue-test")
 
 
+def flat_edit(product, **overrides):
+    return {
+        "name": product["name"], "category": product["category"],
+        "status": "DRAFT", "unitMinor": 650, "prepMinutes": 15,
+        "description": "Freshly baked", "cateringMinQuantity": 20,
+        "imageRefs": product["imageRefs"], **overrides,
+    }
+
+
+def test_single_price_product_preserves_sku_and_catering_policy(catalogue):
+    service, _ = catalogue
+    draft = service.create_product(ADMIN, {"name": "Pandan cake", "category": "Cakes"}, command())
+    assert draft["unitMinor"] is None
+    assert draft["cateringMinQuantity"] == 20
+    assert draft["cateringEnabled"] is True
+    assert draft["description"] is None
+    saved = service.update_product(ADMIN, draft["id"], draft["version"], flat_edit(draft), command())
+    assert saved["unitMinor"] == 650
+    assert saved["prepMinutes"] == 15
+    sku = saved["variants"][0]["id"]
+    assert service.list_catalog(CUSTOMER)["items"] == []
+    published = service.update_product(ADMIN, saved["id"], saved["version"], flat_edit(
+        saved, status="LISTED", unitMinor=750, cateringMinQuantity=12, description="  Fresh pandan  ",
+    ), command())
+    assert published["variants"][0]["id"] == sku
+    assert published["unitMinor"] == 750
+    assert published["cateringMinQuantity"] == 12
+    assert published["description"] == "Fresh pandan"
+    assert service.get_listed_product(CUSTOMER, published["id"]) == published
+
+
+@pytest.mark.parametrize("minimum", [0, 1000, 1.5, True, None])
+def test_single_price_product_rejects_invalid_catering_minimum(minimum):
+    service = CatalogueService(object(), object())
+    body = flat_edit({"name": "Cake", "category": "Cakes", "imageRefs": []}, cateringMinQuantity=minimum)
+    error = assert_problem(422, "VALIDATION", service.update_product, ADMIN, PRODUCT_ID, 1, body, command())
+    assert error.field_errors == [{"field": "cateringMinQuantity", "code": "INVALID_QUANTITY"}]
+
+
+@pytest.mark.parametrize("enabled", ["false", 0, 1, None])
+def test_catering_inclusion_requires_a_boolean(enabled):
+    service = CatalogueService(object(), object())
+    body = flat_edit({"name": "Cake", "category": "Cakes", "imageRefs": []}, cateringEnabled=enabled)
+    error = assert_problem(422, "VALIDATION", service.update_product, ADMIN, PRODUCT_ID, 1, body, command())
+    assert error.field_errors == [{"field": "cateringEnabled", "code": "INVALID_BOOLEAN"}]
+
+
+def test_catering_option_round_trip_preserves_minimum_and_normal_listing(catalogue):
+    service, _ = catalogue
+    draft = service.create_product(ADMIN, {"name": "Cake", "category": "Cakes"}, command())
+    saved = service.update_product(ADMIN, draft["id"], draft["version"], flat_edit(
+        draft, status="LISTED", cateringEnabled=False, cateringMinQuantity=30,
+    ), command())
+    assert saved["cateringEnabled"] is False
+    assert service.get_listed_product(CUSTOMER, saved["id"])["cateringEnabled"] is False
+    legacy = service.update_product(ADMIN, saved["id"], saved["version"], edit(saved), command())
+    assert legacy["cateringEnabled"] is False
+    assert legacy["cateringMinQuantity"] == 30
+    body = flat_edit(legacy, status="LISTED", cateringEnabled=True)
+    del body["cateringMinQuantity"]
+    enabled = service.update_product(ADMIN, legacy["id"], legacy["version"], body, command())
+    assert enabled["cateringEnabled"] is True
+    assert enabled["cateringMinQuantity"] == 30
+
+
+def test_single_price_product_does_not_silently_collapse_legacy_offerings(catalogue):
+    service, _ = catalogue
+    draft = service.create_product(ADMIN, {"name": "Package", "category": "Catering"}, command())
+    saved = service.update_product(ADMIN, draft["id"], 1, edit(draft, variants=[
+        VARIANT, {**VARIANT, "name": "Large", "unitMinor": 1000},
+    ]), command())
+    assert saved["unitMinor"] is None
+    assert_problem(422, "VALIDATION", service.update_product, ADMIN, saved["id"], saved["version"], flat_edit(saved), command())
+    assert service.get_merchant_product(ADMIN, saved["id"]) == saved
+
+
+def test_legacy_update_normalization_preserves_existing_receipt_digest():
+    from sweetcommerce.catalogue.domain import json_digest, validate_update
+
+    original_edit = {"name": "Cake", "status": "DRAFT", "variants": [VARIANT], "imageRefs": []}
+    assert json_digest(validate_update(original_edit)) == json_digest(original_edit)
+
+
+def test_unpriced_draft_cannot_publish_and_legacy_edits_preserve_new_metadata(catalogue):
+    service, _ = catalogue
+    draft = service.create_product(ADMIN, {"name": "Custom cake", "category": "Cakes"}, command())
+    empty = service.update_product(ADMIN, draft["id"], 1, flat_edit(draft, unitMinor=None, description=""), command())
+    assert empty["unitMinor"] is None and empty["variants"] == [] and empty["description"] is None
+    assert_problem(422, "VALIDATION", service.update_product, ADMIN, empty["id"], empty["version"], flat_edit(empty, unitMinor=None, status="LISTED"), command())
+    priced = service.update_product(ADMIN, empty["id"], empty["version"], flat_edit(empty, cateringMinQuantity=35), command())
+    legacy_edit = service.update_product(ADMIN, priced["id"], priced["version"], edit(priced, name="Renamed cake"), command())
+    assert legacy_edit["cateringMinQuantity"] == 35
+    assert legacy_edit["description"] == "Freshly baked"
+
+
+def test_legacy_conversion_preserves_offerings_images_and_original_ids(db, catalogue):
+    from sweetcommerce.catalogue.convert_legacy import convert_legacy_products
+
+    service, objects = catalogue
+    draft = service.create_product(ADMIN, {"name": "Tiramisu", "category": "Cups"}, command())
+    photo = service.upload_product_photo(ADMIN, draft["id"], "image/png", PNG, command())
+    source = service.update_product(ADMIN, draft["id"], 1, edit(draft, variants=[
+        {**VARIANT, "name": "Classic", "unitMinor": 700},
+        {**VARIANT, "name": "Oreo", "unitMinor": 800},
+    ], imageRefs=[photo["id"]]), command())
+    with db.transaction() as conn:
+        conn.execute("INSERT INTO cart (account_id) VALUES (%s)", (CUSTOMER.account_id,))
+        conn.execute("INSERT INTO cart_line (id,account_id,variant_id,quantity) VALUES (%s,%s,%s,1)",
+                     (uuid4(), CUSTOMER.account_id, source["variants"][0]["id"]))
+    result = convert_legacy_products(db, objects)
+    assert len(result) == 2
+    assert convert_legacy_products(db, objects) == result
+    originals = service.get_merchant_product(ADMIN, source["id"])
+    assert originals["status"] == "ARCHIVED"
+    assert originals["variants"] == source["variants"]
+    replacements = [service.get_merchant_product(ADMIN, row["productId"]) for row in result]
+    assert sorted(item["unitMinor"] for item in replacements) == [700, 800]
+    assert all(item["status"] == "DRAFT" for item in replacements)
+    assert all(len(item["variants"]) == 1 and len(item["imageRefs"]) == 1 for item in replacements)
+    assert all(service.get_merchant_product_photo(ADMIN, item["id"], item["imageRefs"][0]).bytes ==
+               service.get_merchant_product_photo(ADMIN, source["id"], photo["id"]).bytes for item in replacements)
+    with db.connection() as conn:
+        assert str(one(conn, "SELECT v.product_id FROM cart_line c JOIN variant v ON v.id=c.variant_id WHERE c.account_id=%s", (CUSTOMER.account_id,))["product_id"]) == source["id"]
+
+
+def test_failed_legacy_photo_copy_leaves_original_and_no_partial_products(db, catalogue):
+    from sweetcommerce.catalogue.convert_legacy import convert_legacy_products
+
+    service, objects = catalogue
+    draft = service.create_product(ADMIN, {"name": "Package", "category": "Catering"}, command())
+    photo = service.upload_product_photo(ADMIN, draft["id"], "image/png", PNG, command())
+    source = service.update_product(ADMIN, draft["id"], 1, edit(draft, variants=[VARIANT, {**VARIANT, "name": "Large"}], imageRefs=[photo["id"]]), command())
+    objects.data.clear()
+    assert_problem(503, "DEPENDENCY_UNAVAILABLE", convert_legacy_products, db, objects)
+    assert service.get_merchant_product(ADMIN, source["id"]) == source
+    assert service.list_merchant_products(ADMIN)["items"] == [source]
+
+
 def assert_problem(status, code, action, *args, **kwargs):
     with pytest.raises(Problem) as error:
         action(*args, **kwargs)
@@ -136,7 +274,8 @@ def test_catalogue_replays_typescript_receipts_and_projects_eligible_variants(db
     assert_problem(409, "IDEMPOTENCY_CONFLICT", service.create_product, ADMIN, {"name": "Different"}, key)
 
     first = service.create_product(ADMIN, {"name": "Pandan cake", "category": "Cakes"}, command())
-    assert first == {**prior_result, "id": first["id"], "name": "Pandan cake", "category": "Cakes"}
+    assert first == {**prior_result, "id": first["id"], "name": "Pandan cake", "category": "Cakes",
+                     "unitMinor": None, "prepMinutes": None, "description": None, "cateringMinQuantity": 20, "cateringEnabled": True}
     assert service.list_catalog(CUSTOMER, category="Cakes") == {"items": [], "nextCursor": None}
     first_listed = service.update_product(
         ADMIN, first["id"], 1,

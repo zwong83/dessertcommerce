@@ -5,6 +5,7 @@ import { useLoadingToast } from "@/ui/loading-toast";
 import { DateInput } from "@/ui/date-input";
 import { Select } from "@/ui/select";
 import { ErrorMessage } from "./error-message";
+import { productLabel } from "./product-label";
 
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
@@ -165,7 +166,7 @@ export function Checkout({ cart, csrfToken }: { cart: Cart; csrfToken: string })
           <p>{data.pickupDisplay ?? (data.address && [data.address.line1, data.address.city, data.address.postcode, data.address.region].join(", "))}</p>
           <p>{myt.format(new Date(data.requestedHandoffAt))} MYT</p>
           <ul className="item-list">{data.items.map((item) => (
-            <li key={item.variantId}>{item.quantity} × {item.product} · {item.variant} · {item.flavour} · {currency.format(item.unitMinor / 100)} each</li>
+            <li key={item.variantId}>{item.quantity} × {productLabel(item.product, item.variant, item.flavour)} · {currency.format(item.unitMinor / 100)} each</li>
           ))}</ul>
           <p>Subtotal {currency.format(data.subtotalMinor / 100)} · {data.feeMinor === null ? "Delivery fee awaiting merchant" : "Fee " + currency.format(data.feeMinor / 100)}</p>
           {data.totalMinor !== null && <p><strong>Total {currency.format(data.totalMinor / 100)}</strong></p>}

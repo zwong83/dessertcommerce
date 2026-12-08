@@ -3,7 +3,7 @@ import { Icon } from "./icons";
 import { Time } from "./order-details";
 import { money } from "./standard-model";
 import { customerEventStep, eventStatuses, type EventBooking } from "./event-model";
-import { EventScheduleDetails } from "./event-details";
+import { CateringMenuDetails, EventScheduleDetails } from "./event-details";
 
 export function EventBookingCaution() {
   return <aside className="event-booking-caution" aria-label="Important booking notice">
@@ -77,6 +77,7 @@ export function CustomerEventOverview({ event }: { event: EventBooking }) {
         </dl>
       </section>
     </div>
+    <CateringMenuDetails request={request} />
     {(event.actualSetupAt || event.actualEndAt || event.actualTeardownAt) && <section className="event-panel">
       <div className="event-panel-heading"><Icon name="check" /><h2>Service milestones</h2></div>
       <ul className="item-list event-schedule-list">

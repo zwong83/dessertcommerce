@@ -215,14 +215,14 @@ export function DessertTableWindows({
   return (
     <section
       className="surface capacity-support-card event-windows-card"
-      aria-label="Dessert table resource windows"
+      aria-label="Catering resource windows"
     >
       <header className="capacity-support-heading">
         <div>
           <p className="eyebrow">
             <Icon name="cake" size={16} /> Event schedule · MYT
           </p>
-          <h2>Dessert table windows</h2>
+          <h2>Catering windows</h2>
           <p>
             <time dateTime={date}>{selectedDate}</time>
           </p>

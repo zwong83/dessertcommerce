@@ -4,12 +4,11 @@ export type CatalogueFilters = {
   search: string;
   category: string;
   status: ProductStatus | "";
-  photos: "" | "with" | "without";
   sort: "name" | "name-desc" | "price-low" | "price-high";
 };
 
 export const defaultCatalogueFilters: CatalogueFilters = {
-  search: "", category: "", status: "", photos: "", sort: "name",
+  search: "", category: "", status: "", sort: "name",
 };
 export const cataloguePageSize = 24;
 const nameComparer = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
@@ -38,16 +37,12 @@ export function filterCatalogue(products: Product[], filters: CatalogueFilters):
   const matches = products.filter(product => {
     if (filters.status && product.status !== filters.status) return false;
     if (filters.category && product.category !== filters.category) return false;
-    if (filters.photos === "with" && !product.imageRefs.length) return false;
-    if (filters.photos === "without" && product.imageRefs.length) return false;
     if (!terms.length) return true;
-    const searchable = [product.name, product.category ?? "",
-      ...product.variants.flatMap(variant => [variant.name, variant.flavour])].join(" ").toLocaleLowerCase();
+    const searchable = [product.name, product.category ?? "", product.description ?? ""].join(" ").toLocaleLowerCase();
     return terms.every(term => searchable.includes(term));
   });
   const byPrice = filters.sort === "price-low" || filters.sort === "price-high";
-  const prices = new Map(byPrice ? matches.map(product => [product.id, product.variants.length
-    ? Math.min(...product.variants.map(variant => variant.unitMinor)) : null] as const) : []);
+  const prices = new Map(byPrice ? matches.map(product => [product.id, product.unitMinor] as const) : []);
   return matches.sort((left, right) => {
     if (byPrice) {
       const a = prices.get(left.id) ?? null, b = prices.get(right.id) ?? null;

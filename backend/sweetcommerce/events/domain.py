@@ -44,8 +44,10 @@ ACTIVE_EVENT = PRE_TRANSFER | BOOKING_STATES | frozenset((EventStatus.DEPOSIT_RE
 SCHEDULE_FIELDS = ("setupReadyAt", "eventStartAt", "eventEndAt", "teardownAt")
 REQUEST_FIELDS = (
     "eventDate", "startAt", "expectedEndAt", "setupReadyAt", "venue", "guestCount", "budgetMinor",
-    "occasion", "theme", "specialRequirements", "contactName", "phone", "notificationEmail",
+    "occasion", "theme", "specialRequirements", "contactName", "phone",
 )
+OPTIONAL_REQUEST_FIELDS = ("notificationEmail", "catalogueItems")
+MAX_CATERING_PRODUCTS = 100
 QUOTE_FIELDS = (
     "totalMinor", "depositDueAt", "balanceDueAt", "resourceWindow", "packageSummary", "equipment",
     "extraChargeTerms", "termsVersion", "resourceAssessment", "schedule", "serviceSummary",
@@ -159,7 +161,7 @@ def window(value, offered):
 
 
 def intake(body):
-    object_fields(body, REQUEST_FIELDS[:-1], REQUEST_FIELDS[-1:])
+    object_fields(body, REQUEST_FIELDS, OPTIONAL_REQUEST_FIELDS)
     day = calendar_date(body["eventDate"])
     setup, start, end = (instant(body[key], "the requested times") for key in ("setupReadyAt", "startAt", "expectedEndAt"))
     if not setup <= start < end or local_day(setup) != day or local_day(end) != day:
@@ -183,7 +185,27 @@ def intake(body):
         if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email):
             raise validation("Check the notification email.")
         result["notificationEmail"] = email
+    selected = catalogue_items(body.get("catalogueItems", []))
+    # Empty selections retain the normalized shape used by historical replay digests.
+    if selected:
+        result["catalogueItems"] = selected
     return result
+
+
+def catalogue_items(value):
+    selected = []
+    seen = set()
+    for item in entries(value, MAX_CATERING_PRODUCTS):
+        object_fields(item, ("productId", "quantity"))
+        product_id = uuid(item["productId"])
+        if product_id in seen:
+            raise validation("Add each catering product only once.")
+        seen.add(product_id)
+        selected.append({
+            "productId": product_id,
+            "quantity": integer(item["quantity"], "the catering quantity", 1, 999),
+        })
+    return selected
 
 
 def check_lead_time(body, now):

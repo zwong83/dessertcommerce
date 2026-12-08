@@ -17,7 +17,7 @@ export const photoPath = (id: string, mediaId: string) => productPath(id) + "/me
 
 export const statusNames: Record<ProductStatus, string> = {
   DRAFT: "Draft",
-  LISTED: "Listed",
+  LISTED: "Published",
   UNLISTED: "Unlisted",
   SUSPENDED: "Suspended",
   SOLD_OUT: "Sold out",
@@ -25,8 +25,8 @@ export const statusNames: Record<ProductStatus, string> = {
 };
 
 type PublicationAction = { to: ProductStatus; label: string; effect: string };
-const list = { to: "LISTED", label: "List product", effect: "Customers will be able to order available variants." } as const;
-const resume = { ...list, label: "Resume listing" };
+const list = { to: "LISTED", label: "Publish product", effect: "Customers will be able to order this product from the shop and catering menu." } as const;
+const resume = { ...list, label: "Publish again" };
 const archive = { to: "ARCHIVED", label: "Archive product", effect: "Archiving is permanent and closes this product to new orders." } as const;
 
 export const publicationActions: Record<ProductStatus, readonly PublicationAction[]> = {

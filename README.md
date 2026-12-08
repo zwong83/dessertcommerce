@@ -1,6 +1,6 @@
 # DessertCommerce
 
-SweetCommerce is Gather Dessert’s standard-order and dessert-table booking application with separate customer and merchant routes. Next.js, React and TypeScript serve both surfaces. FastAPI serves the versioned API, and an independent Python worker handles durable work on PostgreSQL 16. The delivery checklist lives in [OpenSpec](openspec/changes/standard-dessert-ordering/tasks.md).
+SweetCommerce is Gather Dessert’s standard-order and catering booking application with separate customer and merchant routes. Catering includes dessert table services. Both ordering journeys use the same published product catalogue. Next.js, React and TypeScript serve both surfaces. FastAPI serves the versioned API, and an independent Python worker handles durable work on PostgreSQL 16. The delivery checklist lives in [OpenSpec](openspec/changes/standard-dessert-ordering/tasks.md).
 
 The Next.js application lives in `frontend/`, including its routes, UI and API contracts. Its `server/http/` helpers forward requests to Python, read sessions and format web errors. The Python API, business logic, database access and worker live in `backend/`. Local launchers live in `scripts/`. Run the npm commands from the repository root; they select `frontend/` as the Next.js project directory.
 
@@ -64,6 +64,14 @@ Regenerate committed icons from the existing logo with `node scripts/generate-pw
 Before release, check Add to Home Screen, standalone navigation, sign-in, image upload, PDF download, reconnect behaviour and updates on a physical iPhone. Desktop and simulated worker checks do not establish iOS compatibility.
 
 ## Backend processes
+
+### Shared catalogue and catering
+
+Merchants add products in four stages: category, product basics, preview, and completion. A batch can contain multiple products in one category. Save as draft keeps products private; Publish makes them available in the shop. Include in catering defaults to on and controls whether a product also appears in the catering picker. Normal orders start at 1, while each included product's catering minimum defaults to 20 and can be edited. Catering selection totals are estimates; the merchant's quote confirms the payable amount.
+
+Existing product options remain in storage for historical orders. With the backend environment loaded, run `python -m sweetcommerce.catalogue.convert_legacy --dry-run` from `backend/` to inspect old multi-offering products. After backing up the database, `--apply` converts eligible drafts into separate products, copies their photos, and archives the originals without deleting historical identifiers. Previously published products require a separate capacity/cart review and are not converted automatically. Migrations 11 and 12 must be applied first. See [implementation notes](output/SD/shared-catalogue-catering-implementation.md).
+
+### Processes
 
 Run the following modules from `backend/` with the project Python environment. Supply settings through the process environment.
 

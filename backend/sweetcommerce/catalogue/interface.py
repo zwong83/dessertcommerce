@@ -111,7 +111,7 @@ def router(service: CatalogueService, identity, origin: str) -> APIRouter:
         actor = await run_in_threadpool(require_session, request, identity, origin, "ADMIN", write=True)
         command = _command(request)
         version = _version(request)
-        body = await read_object(request, ["name", "status", "variants", "imageRefs", "category"], 96_000)
+        body = await read_object(request, ["name", "status", "variants", "imageRefs", "category", "unitMinor", "prepMinutes", "description", "cateringMinQuantity", "cateringEnabled"], 96_000)
         return await run_in_threadpool(service.update_product, actor, product_id, version, body, command)
 
     @api.post("/admin/products/{product_id}/media", status_code=201)

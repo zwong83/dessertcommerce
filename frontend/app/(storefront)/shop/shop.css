@@ -1,0 +1,33 @@
+.shop-product-description {
+  color: var(--muted);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.shop-offerings {
+  list-style: none;
+  margin: .85rem 0 0;
+  padding: 0;
+}
+
+.shop-offerings > li {
+  padding: .9rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.shop-offering-price {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .25rem .75rem;
+}
+
+.shop-offering-price .price {
+  font-size: 1.2rem;
+}
+
+.shop-offering-price small {
+  font-size: .8rem;
+  font-weight: 400;
+}

@@ -16,8 +16,8 @@ const currency = new Intl.NumberFormat("en-MY", {
   currency: "MYR",
 });
 const statusHints: Record<ProductStatus, string> = {
-  DRAFT: "Finish setup before listing.",
-  LISTED: "Listed in your shop.",
+  DRAFT: "Private draft. Hidden from customers.",
+  LISTED: "Published in your shop.",
   UNLISTED: "Hidden from customers.",
   SUSPENDED: "Listing paused.",
   SOLD_OUT: "Currently unavailable.",
@@ -59,12 +59,6 @@ function ProductCover({ product }: { product: Product }) {
 }
 
 export function MerchantProductCard({ product }: { product: Product }) {
-  const prices = product.variants.map((variant) => variant.unitMinor);
-  const min = Math.min(...prices),
-    max = Math.max(...prices);
-  const enabled = product.variants.filter(
-    (variant) => variant.available,
-  ).length;
   return (
     <li className="catalogue-product-card">
       <ProductCover
@@ -79,19 +73,15 @@ export function MerchantProductCard({ product }: { product: Product }) {
         <p className="catalogue-status-hint">{statusHints[product.status]}</p>
         <dl className="catalogue-product-facts">
           <div>
-            <dt>Variant {prices.length === 1 ? "price" : "prices"}</dt>
+            <dt>Price</dt>
             <dd>
-              {prices.length
-                ? currency.format(min / 100) +
-                  (min !== max ? " – " + currency.format(max / 100) : "")
-                : "Not set"}
+              {product.unitMinor != null ? currency.format(product.unitMinor / 100)
+                : product.variants.filter(item => item.available).length > 1 ? "Multiple offerings" : "Not set"}
             </dd>
           </div>
           <div>
-            <dt>Enabled variants</dt>
-            <dd>
-              {enabled} <span>of {product.variants.length}</span>
-            </dd>
+            <dt>Catering</dt>
+            <dd>{product.cateringEnabled ? <>{product.cateringMinQuantity} <span>minimum</span></> : "Not included"}</dd>
           </div>
         </dl>
         <Link

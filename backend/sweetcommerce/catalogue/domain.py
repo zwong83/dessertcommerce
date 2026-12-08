@@ -160,7 +160,11 @@ def validate_update(body):
     if not isinstance(status, str) or status not in TRANSITIONS:
         raise CatalogueValidationProblem("status", "INVALID_STATUS", "Choose a product status.")
 
-    submitted = body.get("variants")
+    details = product_details(body)
+    flat_price = "unitMinor" in body
+    if flat_price and "variants" in body:
+        raise CatalogueValidationProblem("unitMinor", "AMBIGUOUS_PRICE", "Provide a product price without options.")
+    submitted = [] if flat_price else body.get("variants")
     if not isinstance(submitted, list) or len(submitted) > MAX_VARIANTS:
         raise CatalogueValidationProblem("variants", "INVALID_COUNT", "Provide at most 100 variants.")
     variants = []
@@ -202,14 +206,49 @@ def validate_update(body):
     if status == ProductStatus.LISTED:
         if "category" in body and category is None:
             raise missing_category()
-        if not any(variant["available"] for variant in variants):
+        if flat_price and details["unitMinor"] is None:
+            raise CatalogueValidationProblem("unitMinor", "REQUIRED", "Enter a price before publishing.")
+        if not flat_price and not any(variant["available"] for variant in variants):
             raise CatalogueValidationProblem("variants", "REQUIRED", "Make at least one variant available before listing.")
 
     edit = {"name": name}
     if "category" in body:
         edit["category"] = category
-    edit.update(status=status, variants=variants, imageRefs=image_refs)
+    edit["status"] = status
+    if not flat_price:
+        edit["variants"] = variants
+    edit["imageRefs"] = image_refs
+    edit.update(details)
     return edit
+
+
+def product_details(body):
+    details = {}
+    if "cateringEnabled" in body:
+        if not isinstance(body["cateringEnabled"], bool):
+            raise CatalogueValidationProblem("cateringEnabled", "INVALID_BOOLEAN", "Choose whether to include this product in catering.")
+        details["cateringEnabled"] = body["cateringEnabled"]
+    if "description" in body:
+        value = body["description"]
+        if value is not None and (not isinstance(value, str) or len(value) > 2000 or "\0" in value):
+            raise CatalogueValidationProblem("description", "INVALID_TEXT", "Use a description up to 2000 characters.")
+        details["description"] = (value.strip(WHITESPACE) or None) if value is not None else None
+    if "cateringMinQuantity" in body:
+        value = body["cateringMinQuantity"]
+        if not in_integer_range(value, 1, 999):
+            raise CatalogueValidationProblem("cateringMinQuantity", "INVALID_QUANTITY", "Choose a catering minimum from 1 to 999.")
+        details["cateringMinQuantity"] = int(value)
+    if "unitMinor" in body:
+        price = body["unitMinor"]
+        if price is not None and not in_integer_range(price, 0, 999_999_999):
+            raise CatalogueValidationProblem("unitMinor", "INVALID_PRICE", "Enter the price in whole sen.")
+        details["unitMinor"] = int(price) if price is not None else None
+    if "prepMinutes" in body:
+        prep = body["prepMinutes"]
+        if not in_integer_range(prep, 0, 10_080):
+            raise CatalogueValidationProblem("prepMinutes", "INVALID_PREPARATION", "Enter preparation time from 0 to 10080 minutes.")
+        details["prepMinutes"] = int(prep)
+    return details
 
 
 def missing_category():

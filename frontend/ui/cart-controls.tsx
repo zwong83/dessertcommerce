@@ -6,6 +6,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { Icon } from "./icons";
 import { ErrorMessage } from "./error-message";
+import { distinctProductDetails } from "./product-label";
 import type { components } from "../contracts/standard-v1";
 
 type Cart = components["schemas"]["Cart"];
@@ -96,7 +97,7 @@ export function CartControls({ initialCart, csrfToken }: { initialCart: Cart; cs
       <ul className="item-list">
         {cart.lines.map((line) => (
           <li key={line.variantId}>
-            <div className="variant-row"><span><strong>{line.product}</strong><small>{line.variant}</small></span><span className="price">{currency.format(line.unitMinor / 100)} each</span></div>
+            <div className="variant-row"><span><strong>{line.product}</strong>{distinctProductDetails(line.product, line.variant) && <small>{line.variant}</small>}</span><span className="price">{currency.format(line.unitMinor / 100)} each</span></div>
             {!line.available && <p>This selection is no longer available.</p>}
             <form className="cart-quantity" onSubmit={(event) => {
               event.preventDefault();

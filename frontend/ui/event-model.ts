@@ -96,7 +96,32 @@ function dateOffset(date: string, days: number) {
   return new Date(Date.parse(date) + days * dayMs).toISOString().slice(0, 10);
 }
 
-export function requestPayload(form: FormData, now: Date): EventInput<"submitEventRequest"> {
+export type CateringSelection = {
+  product: { id: string; name: string; unitMinor: number | null; cateringMinQuantity: number };
+  quantity: string;
+};
+
+export function cateringQuantityIssue({ product, quantity }: CateringSelection): string | null {
+  if (product.unitMinor === null) return product.name + " is no longer available. Remove it and refresh the catalogue.";
+  const count = Number(quantity);
+  if (!/^\d+$/.test(quantity) || !Number.isSafeInteger(count) || count < product.cateringMinQuantity || count > 999) {
+    return "Enter a quantity from " + product.cateringMinQuantity + " to 999 for " + product.name + ".";
+  }
+  return null;
+}
+
+export function requestPayload(form: FormData, now: Date, selections: readonly CateringSelection[] = []): EventInput<"submitEventRequest"> {
+  if (selections.length > 100) throw new Error("Choose up to 100 catering products.");
+  const seen = new Set<string>();
+  const catalogueItems = selections.map(selection => {
+    const { product, quantity } = selection;
+    if (!uuid.test(product.id)) throw new Error("Refresh the catalogue before selecting products.");
+    if (seen.has(product.id)) throw new Error("Choose each catering product only once.");
+    seen.add(product.id);
+    const issue = cateringQuantityIssue(selection);
+    if (issue) throw new Error(issue);
+    return { productId: product.id, quantity: Number(quantity) };
+  });
   const eventDate = formText(form, "eventDate");
   if (!isCalendarDate(eventDate) || eventDate < earliestRequestDate(now)) {
     throw new Error("Choose a date that meets the seven-day MYT lead time.");
@@ -126,6 +151,7 @@ export function requestPayload(form: FormData, now: Date): EventInput<"submitEve
     contactName: eventText(form, "contactName", "the contact name", 120),
     phone: eventText(form, "phone", "the phone number", 24),
     ...(email && { notificationEmail: email }),
+    ...(catalogueItems.length > 0 && { catalogueItems }),
   };
 }
 
