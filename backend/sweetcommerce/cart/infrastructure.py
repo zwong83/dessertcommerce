@@ -16,7 +16,11 @@ def owned_cart(conn, account_id) -> Cart:
     cart_rows = rows(
         conn,
         """SELECT c.version, l.variant_id, l.quantity, p.name AS product, v.name AS variant, v.unit_minor,
-                  (v.available AND p.status = 'LISTED') AS available
+                  (v.available AND p.status = 'LISTED') AS available,
+                  (SELECT g.media_id FROM product_gallery g
+                   JOIN product_media m ON m.id = g.media_id AND m.product_id = g.product_id
+                   WHERE g.product_id = p.id AND m.lifecycle = 'ATTACHED' AND p.status = 'LISTED'
+                   ORDER BY g.ordinal LIMIT 1) AS image_ref
            FROM cart c LEFT JOIN cart_line l ON l.account_id = c.account_id
            LEFT JOIN variant v ON v.id = l.variant_id LEFT JOIN product p ON p.id = v.product_id
            WHERE c.account_id = %s ORDER BY l.id LIMIT 100""",
@@ -30,6 +34,7 @@ def owned_cart(conn, account_id) -> Cart:
             "variant": row["variant"],
             "unitMinor": row["unit_minor"],
             "available": row["available"],
+            "imageRef": str(row["image_ref"]) if row["image_ref"] else None,
         }
         for row in cart_rows
         if all(row[field] is not None for field in ("variant_id", "quantity", "product", "variant", "unit_minor", "available"))

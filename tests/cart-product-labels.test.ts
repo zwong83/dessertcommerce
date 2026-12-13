@@ -15,8 +15,8 @@ function renderCart(variant: string) {
 }
 
 test("cart hides a duplicate internal product label but retains distinct legacy offerings", () => {
-  assert.doesNotMatch(renderCart("Lemon Tart"), /<small>Lemon Tart<\/small>/);
-  assert.match(renderCart("Box of 6"), /<small>Box of 6<\/small>/);
+  assert.doesNotMatch(renderCart("Lemon Tart"), /class="cart-item-variant"/);
+  assert.match(renderCart("Box of 6"), /class="cart-item-variant">Box of 6<\//);
 });
 
 test("checkout and order labels deduplicate names while preserving historic flavour details", () => {

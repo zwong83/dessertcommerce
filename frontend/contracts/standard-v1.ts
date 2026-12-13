@@ -907,6 +907,11 @@ export interface components {
                 variant: string;
                 unitMinor: number;
                 available: boolean;
+                /**
+                 * Format: uuid
+                 * @description First attached product gallery photo, or null when unavailable. Optional for replay compatibility.
+                 */
+                imageRef?: string | null;
             }[];
             referenceSubtotalMinor: number;
         };

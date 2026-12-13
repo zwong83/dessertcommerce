@@ -2,7 +2,7 @@
 
 import { useLoadingToast } from "@/ui/loading-toast";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Icon } from "./icons";
 import { ErrorMessage } from "./error-message";
@@ -68,9 +68,12 @@ export function CartControls({ initialCart, csrfToken }: { initialCart: Cart; cs
   const [cart, setCart] = useState(initialCart);
   const [notice, setNotice] = useState<CartNotice | null>(null);
   const [busy, setBusy] = useState(false);
+  const mutationPending = useRef(false);
   useLoadingToast(busy, "Updating your cart…");
 
   async function setQuantity(variantId: string, quantity: number) {
+    if (mutationPending.current) return;
+    mutationPending.current = true;
     setBusy(true);
     setNotice(null);
     try {
@@ -80,6 +83,7 @@ export function CartControls({ initialCart, csrfToken }: { initialCart: Cart; cs
     } catch (error) {
       setNotice({ message: error instanceof Error ? error.message : "Could not update your cart.", error: true });
     } finally {
+      mutationPending.current = false;
       setBusy(false);
     }
   }
@@ -90,36 +94,65 @@ export function CartControls({ initialCart, csrfToken }: { initialCart: Cart; cs
     <CartFeedback notice={notice} />
   </div>;
 
-  const allAvailable = cart.lines.every(line => line.available);
   return (
     <div className="cart-layout">
-      <div>
-      <ul className="item-list">
+      <div className="cart-items">
+      <ul className="item-list" aria-label="Cart items" aria-busy={busy}>
         {cart.lines.map((line) => (
-          <li key={line.variantId}>
-            <div className="variant-row"><span><strong>{line.product}</strong>{distinctProductDetails(line.product, line.variant) && <small>{line.variant}</small>}</span><span className="price">{currency.format(line.unitMinor / 100)} each</span></div>
-            {!line.available && <p>This selection is no longer available.</p>}
-            <form className="cart-quantity" onSubmit={(event) => {
-              event.preventDefault();
-              const data = new FormData(event.currentTarget);
-              void setQuantity(line.variantId, Number(data.get("quantity")));
-            }}>
-              <label htmlFor={"qty-" + line.variantId}>Quantity for {line.product}</label>
-              <input id={"qty-" + line.variantId} key={line.quantity} name="quantity" type="number"
-                defaultValue={line.quantity} min={1} max={999} required />
-              <button className="button-secondary" type="submit" disabled={busy || !line.available}>Save quantity</button>
-              <button className="button-quiet" type="button" disabled={busy} onClick={() => void setQuantity(line.variantId, 0)}>Remove</button>
-            </form>
+          <li className="cart-item" key={line.variantId}>
+            <CartPhoto key={line.imageRef ?? line.variantId} imageRef={line.imageRef} name={line.product} />
+            <div className="cart-item-details">
+              <h2>{line.product}</h2>
+              {distinctProductDetails(line.product, line.variant) && <p className="cart-item-variant">{line.variant}</p>}
+              <p className="cart-unit-price">{currency.format(line.unitMinor / 100)} <span>each</span></p>
+              {!line.available && <p className="cart-unavailable">This selection is no longer available.</p>}
+              <div className="cart-item-actions">
+                <div className="cart-quantity" role="group" aria-label={`Quantity for ${line.product}`}>
+                  <button className="button-quiet" type="button" aria-label={`Decrease quantity of ${line.product}`} disabled={busy || !line.available || line.quantity <= 1} onClick={() => void setQuantity(line.variantId, line.quantity - 1)}><Icon name="minus" size={18} /></button>
+                  <output aria-label={`Quantity of ${line.product}`}>{line.quantity}</output>
+                  <button className="button-quiet" type="button" aria-label={`Increase quantity of ${line.product}`} disabled={busy || !line.available || line.quantity >= 999} onClick={() => void setQuantity(line.variantId, line.quantity + 1)}><Icon name="plus" size={18} /></button>
+                </div>
+                <button className="button-quiet cart-remove" type="button" aria-label={`Remove ${line.product}`} disabled={busy} onClick={() => void setQuantity(line.variantId, 0)}><Icon name="trash" size={18} /> Remove</button>
+              </div>
+            </div>
+            <div className="cart-line-total"><span>Item total</span><strong>{currency.format(line.unitMinor * line.quantity / 100)}</strong></div>
           </li>
         ))}
       </ul>
       <CartFeedback notice={notice} />
       </div>
-      <aside className="surface cart-summary" aria-label="Cart summary">
-        <h2>Order summary</h2><p>Estimated subtotal</p><p className="summary-price">{currency.format(cart.referenceSubtotalMinor / 100)}</p>
-        <p>Any delivery fee will be confirmed separately.</p>
-        {allAvailable ? <Link className="button" href="/checkout">Review checkout <Icon name="arrow" size={16} /></Link> : <p>Remove unavailable items before checkout.</p>}
-      </aside>
+      <CartSummary cart={cart} busy={busy} />
     </div>
   );
+}
+
+function CartPhoto({ imageRef, name }: { imageRef?: string | null; name: string }) {
+  const [failed, setFailed] = useState(false);
+  return <div className="cart-photo">
+    {imageRef && !failed ? <img src={`/api/v1/catalog/media/${imageRef}`} alt={name} width={160} height={160} loading="lazy" onError={() => setFailed(true)} /> : <span role="img" aria-label={`No photo for ${name}`}><Icon name="cake" size={36} /></span>}
+  </div>;
+}
+
+function CartSummary({ cart, busy }: { cart: Cart; busy: boolean }) {
+  const dock = useRef<HTMLElement>(null);
+  const [height, setHeight] = useState(240);
+  useEffect(() => {
+    const element = dock.current;
+    if (!element) return;
+    const observer = new ResizeObserver(() => setHeight(Math.ceil(element.getBoundingClientRect().height)));
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  const itemCount = cart.lines.reduce((total, line) => total + line.quantity, 0);
+  const allAvailable = cart.lines.every(line => line.available);
+  return <>
+    <div className="cart-summary-space" style={{ height: height + 24 }} aria-hidden="true" />
+    <aside ref={dock} className="cart-summary-dock" aria-label="Order summary">
+      <div className="cart-summary-inner">
+        <div className="cart-summary-description"><h2>Order summary <span>{itemCount} {itemCount === 1 ? "item" : "items"}</span></h2><p>Any delivery fee will be confirmed separately.</p></div>
+        <div className="cart-summary-total" aria-live="polite" aria-atomic="true"><span>Estimated subtotal</span><strong>{currency.format(cart.referenceSubtotalMinor / 100)}</strong></div>
+        {allAvailable && !busy ? <Link className="button" href="/checkout">Review checkout <Icon name="arrow" size={18} /></Link> : <button type="button" disabled>{busy ? "Updating cart…" : "Remove unavailable items"}</button>}
+      </div>
+    </aside>
+  </>;
 }

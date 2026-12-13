@@ -6056,6 +6056,14 @@
                 },
                 "available": {
                   "type": "boolean"
+                },
+                "imageRef": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "uuid",
+                  "description": "First attached product gallery photo, or null when unavailable. Optional for replay compatibility."
                 }
               },
               "required": [

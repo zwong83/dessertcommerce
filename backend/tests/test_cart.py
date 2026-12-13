@@ -65,7 +65,7 @@ def test_cart_http_preserves_ownership_replay_and_line_generation(db, client, si
     assert (success.status_code, stale.status_code, stale.json()["code"]) == (200, 409, "VERSION_CONFLICT")
     expected = {
         "version": 2,
-        "lines": [{"variantId": variant, "quantity": 2, "product": "Tart", "variant": "Small", "unitMinor": 450, "available": True}],
+        "lines": [{"variantId": variant, "quantity": 2, "product": "Tart", "variant": "Small", "unitMinor": 450, "available": True, "imageRef": None}],
         "referenceSubtotalMinor": 900,
     }
     assert success.json() == expected
@@ -110,6 +110,31 @@ def test_cart_http_preserves_ownership_replay_and_line_generation(db, client, si
                JOIN standard_order o ON o.id = a.order_id WHERE o.account_id = %s""",
             (account_id,),
         )["count"] == 0
+
+
+def test_cart_uses_first_attached_gallery_photo_and_hides_unpublished_photos(db, client, sign_in):
+    variant = listed_variant(db)
+    _, access = sign_in(phone="+60100001394")
+    with db.transaction() as conn:
+        product = one(conn, "SELECT product_id FROM variant WHERE id = %s", (variant,))["product_id"]
+        first, second = uuid4(), uuid4()
+        for ordinal, media in [(2, second), (1, first)]:
+            conn.execute(
+                """INSERT INTO product_media (id,product_id,object_key,content_digest,byte_count,media_type,lifecycle,created_at)
+                   VALUES (%s,%s,%s,%s,1,'image/webp','ATTACHED',clock_timestamp())""",
+                (media, product, f"cart-photo/{media}", b"test"),
+            )
+            conn.execute("INSERT INTO product_gallery(product_id,ordinal,media_id) VALUES(%s,%s,%s)", (product, ordinal, media))
+    response = client.put(f"/api/v1/cart/items/{variant}", headers={**access, "If-Match": '"1"', "Idempotency-Key": str(uuid4())}, json={"quantity": 1})
+    assert response.status_code == 200
+    assert response.json()["lines"][0]["imageRef"] == str(first)
+    with db.transaction() as conn:
+        conn.execute("UPDATE product_media SET lifecycle = 'RETIRED', retired_at = clock_timestamp() WHERE id = %s", (first,))
+    assert client.get("/api/v1/cart", headers=access).json()["lines"][0]["imageRef"] == str(second)
+    with db.transaction() as conn:
+        conn.execute("UPDATE product SET status = 'DRAFT' WHERE id = %s", (product,))
+    line = client.get("/api/v1/cart", headers=access).json()["lines"][0]
+    assert line["imageRef"] is None and line["available"] is False
 
 
 def test_cart_replays_a_typescript_receipt_before_version_and_availability_checks(db):

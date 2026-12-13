@@ -23,7 +23,7 @@ export default async function CustomerShop({ searchParams }: { searchParams: Pro
   if (products.nextCursor) next.set("cursor", products.nextCursor);
 
   return (
-    <main className="wide-page">
+    <main className="customer-shop-page">
       <header className="page-heading"><div><p className="eyebrow">The menu</p><h1>Gather Dessert shop</h1><p>Choose your favourites, starting from one item. Select pickup or delivery at checkout.</p></div>
         <Link className="button" href="/cart"><Icon name="bag" size={18} /> View cart</Link></header>
       {category && <div className="actions"><span className="chip">Category: {category}</span><Link href="/shop">Clear category</Link></div>}
