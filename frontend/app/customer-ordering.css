@@ -1,0 +1,72 @@
+/* Shared proportions for the customer shopping and catering journeys. */
+:is(.customer-shop-page, .customer-cart-page, .event-request-page) {
+  --order-control-size: 3rem;
+  --order-gap: 1.25rem;
+  --order-padding: clamp(1rem, 2.5vw, 1.5rem);
+  width: min(100%, 74rem);
+}
+
+:is(.customer-shop-page, .customer-cart-page, .event-request-page) :is(.button, button, input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"])) {
+  min-height: var(--order-control-size);
+}
+
+.customer-cart-page .cart-layout { display: block; }
+.customer-cart-page .cart-items { min-width: 0; }
+.customer-cart-page .item-list { display: grid; gap: var(--order-gap); }
+.customer-cart-page .item-list > .cart-item {
+  display: grid;
+  grid-template-columns: 9rem minmax(0, 1fr) auto;
+  gap: 1.5rem;
+  align-items: center;
+  padding: var(--order-padding);
+  margin: 0;
+  border-radius: var(--radius);
+}
+.cart-photo { aspect-ratio: 1; border-radius: .85rem; background: var(--blush); overflow: hidden; }
+.cart-photo > span { display: grid; place-items: center; width: 100%; height: 100%; color: var(--muted); }
+.customer-cart-page .cart-photo img { display: block; width: 100%; height: 100%; margin: 0; border-radius: 0; object-fit: cover; }
+.cart-item-details { min-width: 0; }
+.cart-item-details h2 { font-size: clamp(1.2rem, 2.2vw, 1.6rem); overflow-wrap: anywhere; }
+.cart-item-variant, .cart-unit-price span { color: var(--muted); font-size: .85rem; font-weight: 400; }
+.cart-unit-price { font-weight: 750; font-variant-numeric: tabular-nums; }
+.cart-unavailable { color: var(--muted); font-size: .85rem; }
+.cart-item-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+.customer-cart-page .cart-quantity { display: inline-grid; grid-template-columns: repeat(3, 3rem); align-items: center; gap: 0; border: 1px solid var(--line); border-radius: .75rem; background: var(--paper); }
+.cart-quantity button { width: 3rem; padding: 0; border: 0; background: transparent; }
+.cart-quantity output { text-align: center; font-weight: 750; font-variant-numeric: tabular-nums; }
+.cart-remove { border-color: transparent; font-size: .9rem; }
+.cart-line-total { display: grid; gap: .35rem; text-align: right; font-variant-numeric: tabular-nums; }
+.cart-line-total span { color: var(--muted); font-size: .8rem; }
+.cart-line-total strong { font-size: 1.2rem; }
+.cart-summary-space { pointer-events: none; }
+.cart-summary-dock {
+  position: fixed;
+  inset: auto 0 0;
+  z-index: 15;
+  padding: 1rem max(1rem, env(safe-area-inset-right)) calc(1rem + env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -6px 28px color-mix(in srgb, var(--ink) 8%, transparent);
+  max-height: 45dvh;
+  overflow-y: auto;
+}
+.cart-summary-inner { width: min(100%, 74rem); margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 1.5rem; }
+.cart-summary-description h2 { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; font-size: 1.35rem; }
+.cart-summary-description h2 span { font: 650 .8rem system-ui, sans-serif; padding: .3rem .6rem; background: var(--blush); border-radius: 2rem; }
+.cart-summary-description p { font-size: .8rem; color: var(--muted); margin-top: .4rem; }
+.cart-summary-total { display: grid; gap: .2rem; }
+.cart-summary-total span { color: var(--muted); font-size: .8rem; }
+.cart-summary-total strong { font-size: 1.6rem; font-variant-numeric: tabular-nums; }
+.cart-summary-inner > .button { margin: 0; }
+html:has(.cart-summary-dock) { scroll-padding-bottom: 15rem; }
+
+@media (max-width: 680px) {
+  .customer-cart-page .item-list > .cart-item { grid-template-columns: 5rem minmax(0, 1fr); gap: 1rem; align-items: start; }
+  .cart-item-actions { gap: .5rem; }
+  .cart-line-total { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; padding-top: .8rem; border-top: 1px solid var(--line); }
+  .cart-summary-inner { grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; }
+  .cart-summary-description { grid-column: 1 / -1; }
+  .cart-summary-description h2 { font-size: 1.15rem; }
+  .cart-summary-total strong { font-size: 1.4rem; }
+  .cart-summary-inner > :is(.button, button) { max-width: 12rem; padding-inline: .8rem; font-size: .9rem; }
+}

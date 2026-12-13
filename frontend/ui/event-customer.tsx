@@ -111,7 +111,7 @@ export function EventRequestForm({ session, minimumDate }: { session: Session; m
           setNoOutcome(false);
         }}>Start a new request</button>
       </div>}
-    </section> : ready && <div className="event-request-layout"><EventForm commands={commands} legend="Catering request" submit="Send catering request" className="event-request-form"
+    </section> : ready && <><p className="event-request-required">All fields are required unless marked optional.</p><div className="event-request-layout"><EventForm commands={commands} legend="Catering request" submit="Send catering request" className="event-request-form"
       submitHint="We’ll review your details before sending a quote. You can follow your request in Your events."
       onSubmit={data => {
         const normalizedPhone = internationalPhone(phone, country);
@@ -133,10 +133,9 @@ export function EventRequestForm({ session, minimumDate }: { session: Session; m
           },
         });
       }}>
-      <p className="event-request-required">All fields are required unless marked optional.</p>
       <CateringCataloguePicker selections={selections} onChange={setSelections} />
       <EventRequestFields minimumDate={minimumDate} country={country} onCountryChange={setCountry} phone={phone} onPhoneChange={setPhone} />
-    </EventForm><EventRequestGuide /></div>}
+    </EventForm><EventRequestGuide /></div></>}
   </>;
 }
 

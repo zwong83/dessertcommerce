@@ -1,4 +1,4 @@
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 
 class CartLine(TypedDict):
@@ -8,6 +8,7 @@ class CartLine(TypedDict):
     variant: str
     unitMinor: int
     available: bool
+    imageRef: NotRequired[str | None]
 
 
 class Cart(TypedDict):

@@ -1,3 +1,26 @@
+.customer-shop-page .product-grid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  grid-auto-rows: 1fr;
+  gap: var(--order-gap);
+}
+
+.customer-shop-page .product-card { display: flex; flex-direction: column; }
+.customer-shop-page :is(.product-photos, .product-placeholder) {
+  width: 100%;
+  aspect-ratio: 3 / 2;
+  min-height: 0;
+  flex: none;
+}
+.customer-shop-page .product-photos { display: flex; }
+.customer-shop-page .product-photos img { min-width: 0; width: 0; height: 100%; flex: 1; object-fit: cover; }
+.customer-shop-page .product-info { display: flex; flex-direction: column; flex: 1; padding: var(--order-padding); }
+.customer-shop-page .product-info > .chip { align-self: start; }
+.customer-shop-page .product-info h2 { font-size: 1.7rem; overflow-wrap: anywhere; }
+.customer-shop-page .shop-product-description { margin-top: .75rem; }
+.customer-shop-page .shop-offerings { margin-top: auto; padding-top: 1rem; }
+.customer-shop-page .shop-offerings > li:last-child { padding-bottom: 0; }
+.customer-shop-page .variant-actions button { width: 100%; }
+
 .shop-product-description {
   color: var(--muted);
   white-space: pre-line;

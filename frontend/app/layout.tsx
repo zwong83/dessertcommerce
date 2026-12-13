@@ -8,6 +8,7 @@ import "./styles.css";
 import "./controls-and-reports.css";
 import "./product-editor.css";
 import "./file-upload.css";
+import "./customer-ordering.css";
 import "../ui/merchant-product-wizard.css";
 import "../ui/catalogue-list.css";
 
