@@ -1,5 +1,3 @@
-from ..problems import DependencyUnavailable, VersionConflict
-
 """Catalogue use cases and their transaction boundaries."""
 
 from collections.abc import Callable
@@ -9,7 +7,9 @@ from uuid import uuid4
 
 from sweetcommerce.clock import utc_now
 from sweetcommerce.db import Database, iso
+from sweetcommerce.log import LogUtil, LogLevel
 
+from ..problems import DependencyUnavailable, VersionConflict
 from . import infrastructure as store
 from .domain import (
     CatalogueCommand,
@@ -62,10 +62,12 @@ class CatalogueService:
         self._sanitize = sanitizer
         self._clock = clock
 
+    @LogUtil.operation("catalogue.list_catalog", level=LogLevel.DEBUG)
     def list_catalog(self, principal: Principal | None, *, limit=None, cursor=None, category=None):
         require_role(principal, "CUSTOMER")
         return self._list_products(True, catalogue_filter(category), limit, cursor)
 
+    @LogUtil.operation("catalogue.list_merchant_products", level=LogLevel.DEBUG)
     def list_merchant_products(self, principal: Principal | None, *, limit=None, cursor=None, status=None):
         require_role(principal, "ADMIN")
         return self._list_products(False, merchant_filter(status), limit, cursor)
@@ -90,6 +92,7 @@ class CatalogueService:
         with self._db.connection() as conn:
             return store.read_product(conn, product_id, False)
 
+    @LogUtil.operation("catalogue.create_product")
     def create_product(self, principal: Principal | None, body: dict, command: CatalogueCommand):
         actor_id = require_role(principal, "ADMIN")
         body = body if isinstance(body, dict) else {}
@@ -106,6 +109,7 @@ class CatalogueService:
 
         return self._run_command(identity, create)
 
+    @LogUtil.operation("catalogue.update_product")
     def update_product(self, principal: Principal | None, product_id: str, version: int, body: dict, command: CatalogueCommand):
         actor_id = require_role(principal, "ADMIN")
         product_id = path_id(product_id, missing_product)
@@ -141,6 +145,7 @@ class CatalogueService:
 
         return self._run_command(identity, update)
 
+    @LogUtil.operation("catalogue.upload_product_photo")
     def upload_product_photo(
         self, principal: Principal | None, product_id: str, declared_type: str, data: bytes, command: CatalogueCommand,
     ):
@@ -154,6 +159,7 @@ class CatalogueService:
         with self._db.connection() as conn:
             replay = store.command_receipt(conn, identity)
             if replay is not None:
+                LogUtil.mark_replay()
                 return replay
             require_photo_staging(store.product_state(conn, product_id)["status"])
 
@@ -189,6 +195,7 @@ class CatalogueService:
 
         return self._run_command(identity, stage)
 
+    @LogUtil.operation("catalogue.get_merchant_product_photo", level=LogLevel.DEBUG)
     def get_merchant_product_photo(self, principal: Principal | None, product_id: str, media_id: str):
         require_role(principal, "ADMIN")
         product_id = path_id(product_id, missing_photo)
@@ -197,6 +204,7 @@ class CatalogueService:
             row = store.merchant_photo(conn, product_id, media_id)
         return self._read_photo(row)
 
+    @LogUtil.operation("catalogue.get_listed_product_photo", level=LogLevel.DEBUG)
     def get_listed_product_photo(self, principal: Principal | None, media_id: str):
         require_role(principal, "CUSTOMER")
         media_id = path_id(media_id, missing_photo)

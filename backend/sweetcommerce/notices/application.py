@@ -1,9 +1,12 @@
-import logging
 from dataclasses import dataclass
 from hashlib import sha256
 from random import uniform
 from time import monotonic
 
+from opentelemetry.context import Context
+from opentelemetry.trace import SpanKind, Status, StatusCode
+
+from sweetcommerce.log import LogUtil, LogLevel
 from ..capacity.domain import require_role, uuid
 from ..capacity.infrastructure import command
 from ..clock import utc_now
@@ -25,7 +28,6 @@ from .domain import (
     safe_delivery,
 )
 
-logger = logging.getLogger(__name__)
 _CHANNELS = ("WHATSAPP", *FALLBACK_CHANNELS)
 _MAX_ATTEMPTS = 1 + len(RETRY_DELAYS)
 
@@ -109,6 +111,22 @@ def poll_notice(db, transport):
             return None
         prepared = _prepare(conn, work, getattr(transport, "fallback_channels", ()))
 
+    started = monotonic()
+    with LogUtil.span("worker.notice", feature="notification", kind=SpanKind.CONSUMER, context=Context(),
+              work_id=work["id"], attempt_id=work["lease_token"],
+              attempt_no=prepared.attempt if isinstance(prepared, _Prepared) else work.get("attempt_count"),
+              completion=True) as active:
+        result = _deliver_prepared(db, transport, work, prepared, send_by)
+        if result in {"failed", "unknown"}:
+            active.set_status(Status(StatusCode.ERROR))
+        LogUtil.log("notification.delivery.completed", "Notification delivery processed.",
+             level=LogLevel.ERROR if result in {"failed", "unknown"} else LogLevel.WARNING if result in {"retry", "stale-lease"} else LogLevel.INFO,
+             duration_ms=round((monotonic() - started) * 1000, 2),
+             reason_code=result.upper().replace("-", "_"))
+        return result
+
+
+def _deliver_prepared(db, transport, work, prepared, send_by):
     if isinstance(prepared, _Prepared):
         # An attempt is durably marked in flight before the provider can receive it.
         if monotonic() >= send_by:
@@ -121,8 +139,6 @@ def poll_notice(db, transport):
         outcome = _complete(db, work, prepared, result)
     else:
         outcome = prepared
-    if outcome in ("failed", "unknown"):
-        logger.warning("feature=notification action=deliver outcome=%s notice_id=%s", outcome, work["id"])
     return outcome
 
 
@@ -142,6 +158,7 @@ class NoticeService:
             work = self._read(conn, notice_id)
             return notice_view(work, store.attempts(conn, notice_id), store.followup(conn, notice_id))
 
+    @LogUtil.operation("notices.resolve")
     def resolve(self, actor, notice_id, body, context):
         admin = require_role(actor, "ADMIN")
         notice_id = uuid(notice_id)

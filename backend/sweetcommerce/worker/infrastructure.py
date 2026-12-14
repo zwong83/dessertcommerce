@@ -20,7 +20,7 @@ def claim_work(conn) -> Claim | None:
            UPDATE durable_work AS work SET work_state = 'LEASED', lease_token = %s,
              lease_until = clock_timestamp() + interval '30 seconds', attempt_count = attempt_count + 1
            FROM candidate WHERE work.id = candidate.id
-           RETURNING work.id, work.resource_id, work.kind, work.payload_version, work.payload""",
+           RETURNING work.id, work.resource_id, work.kind, work.payload_version, work.payload, work.attempt_count""",
         (token,),
     )
     return Claim(**work, token=token) if work is not None else None

@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
+import { readFile, readdir } from "node:fs/promises";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import sharp from "sharp";
@@ -55,6 +57,9 @@ function writeHeaders(version?: number) {
 }
 
 async function verifyBridge() {
+  const logRoot = resolve(process.env.SWEETCOMMERCE_TEST_LOG_DIR ?? ".cache/logging-bridge");
+  const runId = `bridge-${randomUUID()}`;
+  const loggingEnv = { SWEETCOMMERCE_LOG_DIR: logRoot, SWEETCOMMERCE_RUN_ID: runId };
   const db = await startTestPostgres();
   const children: ReturnType<typeof spawn>[] = [];
   const exits: Promise<number>[] = [];
@@ -122,7 +127,7 @@ async function verifyBridge() {
     assert.equal(dueOrder.status, "PENDING_PROOF");
 
     const apiExited = watch("FastAPI", startPython("sweetcommerce", [], {
-      ...process.env, NODE_ENV: "development", SWEETCOMMERCE_ENV: "development",
+      ...process.env, ...loggingEnv, NODE_ENV: "development", SWEETCOMMERCE_ENV: "development",
       SWEETCOMMERCE_API_PORT: String(apiPort), DATABASE_URL: databaseUrl(db.api),
       SWEETCOMMERCE_ORIGIN: origin, SWEETCOMMERCE_IDENTITY_KEY: secret.toString("base64url"),
       SWEETCOMMERCE_OTP_MODE: "synthetic", SWEETCOMMERCE_SYNTHETIC_OTP: code,
@@ -130,14 +135,14 @@ async function verifyBridge() {
       SWEETCOMMERCE_PICKUP_DISPLAY: pickup,
     }));
     const workerExited = watch("Python Worker", startPython("sweetcommerce.worker", [], {
-      ...process.env, SWEETCOMMERCE_WORKER_DATABASE_URL: databaseUrl(db.worker), SWEETCOMMERCE_WORKER_MODE: "timers",
+      ...process.env, ...loggingEnv, SWEETCOMMERCE_WORKER_DATABASE_URL: databaseUrl(db.worker), SWEETCOMMERCE_WORKER_MODE: "timers",
     }));
     const webExited = watch("Next.js", spawn(process.execPath, [
       fileURLToPath(new URL("../node_modules/next/dist/bin/next", import.meta.url)),
-      "start", "frontend", "--hostname", "127.0.0.1", "--port", String(webPort),
+      "start", process.env.SWEETCOMMERCE_TEST_WEB_DIR ?? "frontend", "--hostname", "127.0.0.1", "--port", String(webPort),
     ], {
       stdio: "inherit",
-      env: { ...process.env, NEXT_TELEMETRY_DISABLED: "1", SWEETCOMMERCE_API_ORIGIN: apiOrigin },
+      env: { ...process.env, ...loggingEnv, NEXT_TELEMETRY_DISABLED: "1", SWEETCOMMERCE_API_ORIGIN: apiOrigin },
     }));
 
     async function journey() {
@@ -154,6 +159,22 @@ async function verifyBridge() {
         if (attempt >= 80) throw new Error("Next.js and FastAPI did not become ready.");
         await delay(250);
       }
+
+      const injectedTrace = "1234567890abcdef1234567890abcdef";
+      const privateSentinel = "DO_NOT_LOG_customer_secret_bridge";
+      const correlated = await Promise.all(Array.from({ length: 3 }, async () => {
+        const response = await web(`/api/v1/session?private=${privateSentinel}`, {
+          headers: { ...headers, traceparent: `00-${injectedTrace}-1234567890abcdef-01` },
+        });
+        await expectJson(response, 200, "Concurrent traced session read");
+        const traceId = response.headers.get("x-trace-id");
+        const requestId = response.headers.get("x-request-id");
+        assert.match(traceId ?? "", /^[a-f0-9]{32}$/);
+        assert.match(requestId ?? "", /^[a-f0-9-]{36}$/);
+        assert.notEqual(traceId, injectedTrace, "Browser must not choose the internal trace ID");
+        return { traceId: traceId!, requestId: requestId! };
+      }));
+      assert.equal(new Set(correlated.map(({ traceId }) => traceId)).size, 3, "Concurrent traces are isolated");
 
       const request = async (method: string, path: string, data: unknown, extra?: Record<string, string>, actor = headers) => {
         return web("/api/v1" + path, {
@@ -410,6 +431,53 @@ async function verifyBridge() {
       await expectProtectedRedirect(await web("/cart", { headers }), "/login", [
         "Bridge chocolate tart", "Review checkout", variant,
       ], "Redirect the logged-out customer away from their cart");
+
+      const fields = (line: string) => Object.fromEntries(Array.from(
+        line.matchAll(/(?:^|\s)([a-z_]+)=(?:"([^"]*)"|([^\s]+))/g),
+        (match) => [match[1], match[2] ?? match[3]],
+      ));
+      async function readLogs() {
+        const directory = join(logRoot, runId);
+        const processes = await readdir(directory, { withFileTypes: true });
+        const contents = await Promise.all(processes.filter((entry) => entry.isDirectory()).map(async (entry) => {
+          const processDir = join(directory, entry.name);
+          const names = await readdir(processDir);
+          return Promise.all(names.filter((name) => /^application\.log(?:\.\d+)?$/.test(name))
+            .map((name) => readFile(join(processDir, name), "utf8")));
+        }));
+        return contents.flat().join("\n");
+      }
+      let logText = "";
+      for (let attempt = 0; attempt < 30; attempt++) {
+        logText = await readLogs();
+        if (correlated.every(({ traceId }) => logText.split("\n").filter((line) => line.includes(traceId)).length >= 3)) break;
+        await delay(100);
+      }
+      const records = logText.split("\n").map(fields);
+      for (const { traceId, requestId } of correlated) {
+        const trace = records.filter((entry) => entry.trace_id === traceId);
+        const api = trace.find((entry) => entry.service === "api" && entry.request_id === requestId && entry.status === "200");
+        assert.ok(api, "API completion is searchable by the public request ID and trace ID");
+        assert.ok(trace.some((entry) => entry.service === "web" && entry.span_id === api.parent_span_id),
+          "Python server span is a child of the web client span");
+        assert.ok(new Set(trace.map((entry) => entry.span_id).filter(Boolean)).size >= 3,
+          "Web ingress, backend client and Python use distinct real spans");
+      }
+      assert.ok(records.some((entry) => entry.service === "worker" && entry.work_id && entry.trace_id && entry.span_id),
+        "A real background expiry is logged with work and span correlation");
+      assert.ok(records.some((entry) => entry.service === "api" && entry.work_id && entry.trace_id && entry.request_id),
+        "Committed work is linked to its originating API request and trace");
+      for (const operation of ["order.submit_order", "settlement.confirm_receipt", "catering.submit_event_request", "invoices.download"]) {
+        assert.ok(records.some((entry) => entry.service === "api" && entry.operation === operation && entry.trace_id && entry.duration_ms),
+          `Business operation ${operation} has correlated timing`);
+      }
+      assert.match(logText, /business\.operation\.replayed/, "Receipt replays are distinguishable from new calls");
+      assert.match(logText, /invoice\.pdf\.prepared/, "Issued invoice rendering is observable without logging its contents");
+      assert.doesNotMatch(logText, /\boutcome=/, "No outcome field is emitted");
+      for (const sensitive of [privateSentinel, token, secret.toString("base64url"), "+60000000002"]) {
+        assert.ok(!logText.includes(sensitive), "Operational files exclude private request data");
+      }
+      process.stdout.write(`Cross-service trace correlation, worker spans and private-data checks passed. Logs: ${join(logRoot, runId)}\n`);
     }
     await Promise.race([journey(), apiExited, workerExited, webExited]);
     process.stdout.write("FastAPI web bridge passed both journeys and customer logout.\n");

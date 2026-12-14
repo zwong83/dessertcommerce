@@ -1,3 +1,4 @@
+from sweetcommerce.log import LogUtil
 from ..capacity.domain import require_role
 from ..problems import validation
 from . import infrastructure as store
@@ -8,6 +9,7 @@ class ReportService:
     def __init__(self, db):
         self.db = db
 
+    @LogUtil.operation("reporting.report")
     def report(self, actor, first, last, status):
         require_role(actor, "ADMIN")
         if status is not None and status not in ORDER_STATES:

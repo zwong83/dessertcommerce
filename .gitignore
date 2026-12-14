@@ -1,6 +1,7 @@
 node_modules/
 .next/
 .cache/
+/logs/
 .venv/
 __pycache__/
 coverage/

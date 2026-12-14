@@ -1,7 +1,5 @@
 import hmac
-import logging
 from contextlib import asynccontextmanager
-from uuid import uuid4
 
 import psycopg
 from fastapi import FastAPI, Request
@@ -11,13 +9,12 @@ from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 
 from .db import Database
+from .diagnostics.http import RequestDiagnostics
 from .problems import Problem, ResourceNotFound, ValidationProblem, unavailable
 from .runtime import Settings
 
-logger = logging.getLogger(__name__)
-
-
 def _problem_response(request: Request, problem: Problem):
+    request.state.diagnostic_error_code = problem.code
     body = {
         "code": problem.code,
         "message": str(problem),
@@ -80,13 +77,13 @@ def create_app(settings: Settings | None = None, *, database=None, clock=None, d
 
     @app.middleware("http")
     async def response_metadata(request, call_next):
-        request.state.request_id = str(uuid4())
         try:
             response = await call_next(request)
-        except (psycopg.OperationalError, PoolTimeout):
+        except (psycopg.OperationalError, PoolTimeout) as exc:
+            request.state.diagnostic_error = exc
             response = _problem_response(request, unavailable())
         except Exception as exc:
-            logger.error("feature=api outcome=failed request_id=%s error_type=%s", request.state.request_id, type(exc).__name__)
+            request.state.diagnostic_error = exc
             response = _problem_response(request, Problem("INTERNAL", 500, "Something went wrong."))
         if response.headers.get("Cache-Control") != "private, no-store":
             response.headers["Cache-Control"] = "no-store"
@@ -160,4 +157,5 @@ def create_app(settings: Settings | None = None, *, database=None, clock=None, d
     ):
         app.include_router(module.router(service, identity_service, settings.origin), prefix="/api/v1")
 
+    app.add_middleware(RequestDiagnostics)
     return app

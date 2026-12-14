@@ -8,6 +8,7 @@ from uuid import uuid4
 
 from psycopg.errors import UniqueViolation
 
+from sweetcommerce.log import LogUtil
 from ..clock import utc_now
 from ..db import Database, iso
 from ..problems import (
@@ -102,6 +103,7 @@ class IdentityService:
         current = self._clock()
         return current.replace(microsecond=current.microsecond // 1000 * 1000)
 
+    @LogUtil.operation("identity.start")
     def start(self, role: Role, destination: str, purpose: Purpose = Purpose.SIGN_IN) -> dict[str, str]:
         challenge_id = str(uuid4())
         code = self._new_code()
@@ -135,6 +137,7 @@ class IdentityService:
 
         return {"challengeId": challenge_id, "expiresAt": iso(expiry), "resendAt": iso(created + OTP_RESEND)}
 
+    @LogUtil.operation("identity.verify")
     def verify(self, role: Role, challenge_id: str, code: str, *,
                purpose: Purpose | None = None, registration: Registration | None = None) -> tuple[str, Session]:
         registration_role = {Purpose.CUSTOMER_SIGNUP: Role.CUSTOMER, Purpose.MERCHANT_SETUP: Role.ADMIN}.get(purpose)
@@ -205,6 +208,7 @@ class IdentityService:
             raise Problem("RATE_LIMITED", 429, "Try again later.", int((bucket + PASSWORD_WINDOW - now).total_seconds()) + 1)
         store.record_password_attempt(conn, operation, bucket, fingerprint)
 
+    @LogUtil.operation("identity.password_sign_up")
     def password_sign_up(self, registration: Registration, contact_phone: str) -> tuple[str, Session]:
         with self._db.transaction() as conn:
             self._reserve_password_attempt(conn, PasswordAction.SIGN_UP, registration.username)
@@ -217,6 +221,7 @@ class IdentityService:
             session = self._open_session(conn, account_id, Role.CUSTOMER, token, self._now(), PasswordAction.SIGN_UP, str(uuid4()))
         return token, session
 
+    @LogUtil.operation("identity.password_sign_in")
     def password_sign_in(self, username: str, password: str) -> tuple[str, Session]:
         with self._db.transaction() as conn:
             self._reserve_password_attempt(conn, PasswordAction.SIGN_IN, username)
@@ -232,6 +237,7 @@ class IdentityService:
             session = self._open_session(conn, account["id"], Role.CUSTOMER, token, self._now(), PasswordAction.SIGN_IN, str(uuid4()))
         return token, session
 
+    @LogUtil.operation("identity.merchant_password_sign_in")
     def merchant_password_sign_in(self, username: str, password: str) -> tuple[str, Session]:
         with self._db.transaction() as conn:
             self._reserve_password_attempt(conn, PasswordAction.MERCHANT_SIGN_IN, username)
@@ -247,6 +253,7 @@ class IdentityService:
             session = self._open_session(conn, account["id"], Role.ADMIN, token, self._now(), PasswordAction.MERCHANT_SIGN_IN, str(uuid4()))
         return token, session
 
+    @LogUtil.operation("identity.register_merchant_with_link")
     def register_merchant_with_link(self, registration: Registration, phone: str, setup_token: str) -> tuple[str, Session]:
         invalid_link = "Open a valid merchant setup link to sign up."
         token = store.base64url(token_bytes(32))
@@ -282,6 +289,7 @@ class IdentityService:
         with self._db.connection() as conn:
             return self._profile(store.read_customer_profile(conn, session.account_id), self._now())
 
+    @LogUtil.operation("identity.edit_customer_account")
     def edit_customer_account(self, session: Session, edit: ProfileEdit, request_id: str) -> CustomerProfile:
         try:
             with self._db.transaction() as conn:
@@ -305,6 +313,7 @@ class IdentityService:
         with self._db.connection() as conn:
             return store.read_customer_avatar(conn, session.account_id)
 
+    @LogUtil.operation("identity.change_customer_password")
     def change_customer_password(self, session: Session, token: str, current: str, new: str, request_id: str) -> None:
         with self._db.transaction() as conn:
             self._reserve_password_attempt(conn, PasswordAction.CHANGE, session.account_id)
@@ -347,6 +356,7 @@ class IdentityService:
             raise AccessDenied("Refresh your session and try again.")
         return Session(str(row["account_id"]), row["role"], self._crypto.csrf_token(raw_token), row["expires_at"])
 
+    @LogUtil.operation("identity.logout")
     def logout(self, raw_token: str | None, csrf_token: str | None) -> None:
         self.get_session(raw_token, csrf_token=csrf_token)
         with self._db.transaction() as conn:

@@ -18,6 +18,7 @@ Revision 0.5 runtime migration design · 9 November 2026 · commercial v1 · bus
 | [API contract 0.4.1](contracts/sweetcommerce-v1.0.4.1.openapi.json) | Increment 2 review candidate for DEC-027–029. Standard-order requests and responses retain their approved 0.4.0 shapes and semantics. |
 | [Database design](database/data-dictionary.md) | Proposed PostgreSQL 16. Candidate gallery, operating policy and recovery metadata |
 | [Deployment and middleware](diagrams/SD-A03.puml) | Proposed topology, design evidence pending |
+| [Readable logging and tracing](SD-SweetCommerce-logging.md) | 13 December 2026 local implementation: rotating operational/error files, real trace/span IDs, request/work correlation and safe diagnostics. Verification and limits recorded in the design. |
 
 ## Feature coverage
 

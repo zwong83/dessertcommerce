@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from datetime import datetime
 
+from sweetcommerce.log import LogUtil
 from ..clock import utc_now
 from ..db import Database
 from ..identity.domain import Session
@@ -27,6 +28,7 @@ class CartService:
         with self._db.connection() as conn:
             return store.owned_cart(conn, account_id)
 
+    @LogUtil.operation("cart.set_quantity")
     def set_quantity(
         self,
         principal: Session,
@@ -49,6 +51,7 @@ class CartService:
             if receipt is not None:
                 if receipt["request_digest"] != digest:
                     raise Problem("IDEMPOTENCY_CONFLICT", 409, "Use a new request for a different cart edit.")
+                LogUtil.mark_replay()
                 return receipt["result_reference"]
             if str(version) != expected_version:
                 raise VersionConflict("Refresh the cart before changing it.")

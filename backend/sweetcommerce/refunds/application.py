@@ -1,3 +1,4 @@
+from sweetcommerce.log import LogUtil
 from ..capacity.domain import require_role, uuid
 from ..capacity.infrastructure import CapacityCommand, command
 from ..db import Database, one
@@ -35,6 +36,7 @@ class RefundService:
     def __init__(self, db: Database):
         self.db = db
 
+    @LogUtil.operation("refunds.reserve_refund")
     def reserve_refund(self, actor, charge_id, body: dict, context: CapacityCommand) -> dict:
         actor_id = require_role(actor, "ADMIN")
         charge_id = uuid(charge_id)
@@ -66,6 +68,7 @@ class RefundService:
                 charge_id, receipt_id, amount, expected, explanation,
             ], reserve)
 
+    @LogUtil.operation("refunds.record_refund")
     def record_refund(self, actor, charge_id, body: dict, context: CapacityCommand) -> dict:
         actor_id = require_role(actor, "ADMIN")
         charge_id = uuid(charge_id)
@@ -116,6 +119,7 @@ class RefundService:
                 details["refundedAt"].isoformat(), details["reason"],
             ], post)
 
+    @LogUtil.operation("refunds.reconcile_refund_intent")
     def reconcile_refund_intent(self, actor, intent_id, body: dict, context: CapacityCommand) -> dict:
         actor_id = require_role(actor, "ADMIN")
         intent_id = uuid(intent_id)

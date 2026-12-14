@@ -10,6 +10,7 @@ from psycopg.types.json import Jsonb
 from conftest import API
 from sweetcommerce.clock import iso
 from sweetcommerce.db import one, rows
+from sweetcommerce.diagnostics import configure, shutdown
 from sweetcommerce.notices.application import poll_notice
 from sweetcommerce.notices.domain import Delivery, RETRY_DELAYS, SEND_TIMEOUT_SECONDS, notice_message
 from sweetcommerce.notices.transport import ChannelTransport
@@ -108,7 +109,8 @@ def test_provider_adapter_uses_bounded_call_and_quarantines_ambiguous_response()
     assert transport("WHATSAPP", PHONE, message, "synthetic-provider-key") == Delivery("UNKNOWN", "PROVIDER_OUTCOME_UNKNOWN")
 
 
-def test_initial_and_three_safe_retries_share_a_provider_key(db, worker_db, caplog):
+def test_initial_and_three_safe_retries_share_a_provider_key(db, worker_db, tmp_path):
+    writer = configure("worker", directory=tmp_path, run_id=str(uuid4()))
     now = datetime.now(UTC)
     event, _ = _event(db, now, email=EMAIL)
     notice = _enqueue(db, event, now)
@@ -129,7 +131,13 @@ def test_initial_and_three_safe_retries_share_a_provider_key(db, worker_db, capl
     assert {attempt["safe_reason"] for attempt in attempts} == {"PROVIDER_REJECTED"}
     assert {call[0] for call in transport.calls} == {"WHATSAPP"}
     assert len({call[3] for call in transport.calls}) == 1
-    assert "outcome=failed" in caplog.text and "Private provider error" not in caplog.text
+    shutdown()
+    text = (writer.directory / "application.log").read_text(encoding="utf-8")
+    assert 'reason_code="FAILED"' in text and "Private provider error" not in text
+    assert "outcome=" not in text and text.count("notification.delivery.completed") == 4
+    error_text = (writer.directory / "error.log").read_text(encoding="utf-8")
+    assert error_text.strip() in text and 'reason_code="FAILED"' in error_text
+    assert 'reason_code="RETRY"' not in error_text
 
 
 def test_expired_in_flight_attempt_is_quarantined_and_old_completion_is_fenced(db, worker_db):

@@ -2,12 +2,15 @@ import { cookies } from "next/headers";
 import type { components, operations } from "@/contracts/standard-v1";
 import { ApiProblem } from "./problem";
 import { requestCookie, sessionCookieName } from "./request";
+import { SpanKind, SpanStatusCode } from "@opentelemetry/api";
+import { serverLogger, safeRequestId } from "../diagnostics/logger";
+import { beginOperation, inOperation, injectTrace, observedBody, operationFields, safeFailure } from "../diagnostics/tracing";
 
 const requestHeaders = [
   "origin", "x-csrf-token", "idempotency-key", "if-match", "content-type", "x-file-media-type",
 ] as const;
 const responseHeaders = [
-  "cache-control", "content-disposition", "content-type", "retry-after", "x-content-type-options", "x-request-id",
+  "cache-control", "content-disposition", "content-type", "retry-after", "x-content-type-options", "x-request-id", "x-trace-id",
 ] as const;
 
 const unavailable = () => new ApiProblem("DEPENDENCY_UNAVAILABLE", 503, "The ordering service is temporarily unavailable.");
@@ -24,13 +27,35 @@ function backendUrl(path: string, query = "") {
 }
 
 async function callBackend(path: string, query: string, init: RequestInit & { duplex?: "half" }) {
-  try {
-    return await fetch(backendUrl(path, query), {
-      ...init, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(15_000),
-    });
-  } catch {
-    throw unavailable();
-  }
+  const operation = beginOperation("backend.request", SpanKind.CLIENT);
+  const started = performance.now();
+  return inOperation(operation, async () => {
+    try {
+      const headers = new Headers(init.headers);
+      injectTrace(operation, headers);
+      const upstream = await fetch(backendUrl(path, query), {
+        ...init, headers, redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(15_000),
+      });
+      const body = observedBody(upstream.body, (reason, error) => {
+        if (reason === "failed" || upstream.status >= 500) operation.span.setStatus({ code: SpanStatusCode.ERROR });
+        serverLogger().log(reason === "failed" ? "ERROR" : reason === "cancelled" ? "WARN" : "INFO",
+          reason === "failed" ? "backend.failed" : reason === "cancelled" ? "response.cancelled" : "backend.completed",
+          { ...operationFields(operation), operation: "backend.request", status: upstream.status,
+            upstream_request_id: safeRequestId(upstream.headers.get("x-request-id")), duration_ms: performance.now() - started,
+            ...(error ? safeFailure(error) : {}) });
+        operation.span.end();
+      });
+      return new Response(body, { status: upstream.status, statusText: upstream.statusText, headers: upstream.headers });
+    } catch (error) {
+      serverLogger().log("ERROR", "backend.failed", { ...operationFields(operation), operation: "backend.request",
+        error_code: "DEPENDENCY_UNAVAILABLE", duration_ms: performance.now() - started, ...safeFailure(error) });
+      operation.span.setStatus({ code: SpanStatusCode.ERROR });
+      operation.span.end();
+      const problem = unavailable();
+      problem.diagnosticLogged = true;
+      throw problem;
+    }
+  });
 }
 
 export async function relayToBackend(request: Request, segments: string[]) {
@@ -59,16 +84,49 @@ export async function relayToBackend(request: Request, segments: string[]) {
   return new Response(upstream.body, { status: upstream.status, headers: forwarded });
 }
 
-export async function readBackend<T>(path: string, query = ""): Promise<T> {
+async function readBackendResponse<T>(path: string, query = ""): Promise<T> {
   const session = (await cookies()).get(sessionCookieName)?.value;
   const headers = session ? { cookie: sessionCookieName + "=" + session } : undefined;
   const response = await callBackend(path, query, { headers });
   if (!response.ok) {
     const problem = await response.json().catch(() => null) as components["schemas"]["Problem"] | null;
-    if (!problem?.code) throw unavailable();
-    throw new ApiProblem(problem.code, response.status, problem.message);
+    if (!problem?.code) {
+      const invalid = unavailable();
+      invalid.upstreamRequestId = safeRequestId(response.headers.get("x-request-id"));
+      invalid.reasonCode = "invalid_response";
+      throw invalid;
+    }
+    const failure = new ApiProblem(problem.code, response.status, problem.message);
+    failure.upstreamRequestId = safeRequestId(response.headers.get("x-request-id"));
+    // The API owns the original failure. The completed client log links its request ID.
+    failure.diagnosticLogged = true;
+    throw failure;
   }
-  return await response.json() as T;
+  try {
+    return await response.json() as T;
+  } catch {
+    serverLogger().log("ERROR", "backend.failed", { ...operationFields(), operation: "backend.read",
+      upstream_request_id: safeRequestId(response.headers.get("x-request-id")), error_code: "DEPENDENCY_UNAVAILABLE", reason_code: "invalid_response" });
+    const problem = unavailable();
+    problem.diagnosticLogged = true;
+    throw problem;
+  }
+}
+
+export async function readBackend<T>(path: string, query = ""): Promise<T> {
+  const operation = beginOperation("backend.read", SpanKind.INTERNAL);
+  return inOperation(operation, async () => {
+    try {
+      return await readBackendResponse<T>(path, query);
+    } catch (error) {
+      operation.span.setStatus({ code: SpanStatusCode.ERROR });
+      if (!(error instanceof ApiProblem) || (!error.diagnosticLogged && error.status >= 500)) {
+        serverLogger().log("ERROR", "backend.failed", { ...operationFields(operation), operation: "backend.read", ...safeFailure(error),
+          ...(error instanceof ApiProblem ? { upstream_request_id: error.upstreamRequestId, error_code: error.code, reason_code: error.reasonCode ?? "operation_failed" } : {}) });
+      }
+      throw error;
+    } finally { operation.span.end(); }
+  });
 }
 
 type ReadOperation = "getSession" | "getCart" | "listCatalog" | "getOwnOrder";

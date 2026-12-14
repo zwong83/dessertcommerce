@@ -5,6 +5,7 @@ from itertools import islice
 from typing import Protocol
 from uuid import uuid4
 
+from sweetcommerce.log import LogUtil
 from ..capacity.infrastructure import CapacityCommand, command
 from ..db import Database, one
 from . import infrastructure as store
@@ -79,6 +80,7 @@ class ProofService:
             raise storage_unavailable() from None
         return True
 
+    @LogUtil.operation("proofs.reconcile_unlinked")
     def reconcile_unlinked(self, candidates: Iterable[str]) -> int:
         """Reconcile one bounded batch of old keys supplied by private storage inventory."""
         removed = 0
@@ -88,6 +90,7 @@ class ProofService:
                     removed += self._remove_unlinked(conn, key)
         return removed
 
+    @LogUtil.operation("proofs.submit_charge_proof")
     def submit_charge_proof(self, actor, charge_id: str, data: bytes, media_type: str, context: CapacityCommand) -> dict:
         actor_id = require_role(actor, "CUSTOMER")
         charge_id = identifier(charge_id, "charge ID")
@@ -184,6 +187,7 @@ class ProofService:
             "nextCursor": next_cursor(charge_id, records[count - 1]) if len(records) > count else None,
         }
 
+    @LogUtil.operation("proofs.get_payment_proof_content")
     def get_payment_proof_content(self, actor, proof_id: str, request_id: str) -> tuple[bytes, str]:
         actor_id = require_role(actor, "ADMIN")
         proof_id = identifier(proof_id, "proof ID")

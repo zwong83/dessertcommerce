@@ -1,5 +1,6 @@
 from datetime import datetime
 
+from sweetcommerce.log import LogUtil
 from ..capacity.domain import require_role, uuid
 from ..capacity.infrastructure import command
 from ..capacity.order import release_capacity
@@ -96,6 +97,7 @@ class SettlementService:
                 """, (charge_id,))],
             }
 
+    @LogUtil.operation("settlement.confirm_receipt")
     def confirm_receipt(self, actor, charge_id, body, context):
         admin = require_role(actor, "ADMIN")
         charge_id = uuid(charge_id)
@@ -182,6 +184,7 @@ class SettlementService:
         store.record_audit(conn, admin, charge_id, "RECEIPT_VERIFIED", context, {"state": charge["state"]})
         return store.project_charge(conn, charge, now, admin=True)
 
+    @LogUtil.operation("settlement.reject_proof")
     def reject_proof(self, actor, proof_id, body, context):
         admin = require_role(actor, "ADMIN")
         proof_id = uuid(proof_id)
@@ -256,6 +259,7 @@ class SettlementService:
         store.record_audit(conn, admin, charge["id"], "TOP_UP_REQUESTED", context, {"status": "AWAITING_PROOF"})
         return proof_view(proof)
 
+    @LogUtil.operation("settlement.open_case")
     def open_case(self, actor, charge_id, body, context):
         admin = require_role(actor, "ADMIN")
         charge_id = uuid(charge_id)
@@ -280,6 +284,7 @@ class SettlementService:
         with self.db.transaction() as conn:
             return command(conn, admin, "openSettlementCase", context, [charge_id, reason, notes, proof_id], lambda: run(conn))
 
+    @LogUtil.operation("settlement.resolve_case")
     def resolve_case(self, actor, case_id, body, context):
         admin = require_role(actor, "ADMIN")
         case_id = uuid(case_id)

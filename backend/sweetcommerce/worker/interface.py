@@ -1,11 +1,10 @@
-import json
 import os
 import signal
-import sys
 from collections.abc import Callable
 from threading import Event
 
 from ..db import Database
+from sweetcommerce.log import LogUtil, LogLevel
 from .application import poll_expiry
 
 
@@ -50,10 +49,13 @@ def main() -> None:
 
 
 def cli() -> int:
+    LogUtil.configure("worker")
     try:
         main()
-    except Exception:
-        print(json.dumps({"feature": "worker", "action": "run", "outcome": "failed"}, separators=(",", ":")),
-              file=sys.stderr)
+    except Exception as error:
+        LogUtil.log("process.failed", "Worker stopped unexpectedly.", level=LogLevel.ERROR, feature="worker", error=error)
         return 1
+    finally:
+        LogUtil.log("process.stopped", "Service stopped.", feature="runtime", operation="stop")
+        LogUtil.shutdown()
     return 0

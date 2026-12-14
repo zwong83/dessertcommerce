@@ -83,6 +83,53 @@ Run the following modules from `backend/` with the project Python environment. S
 
 Set `SWEETCOMMERCE_ORIGIN` on FastAPI to the browser-facing origin and `SWEETCOMMERCE_API_ORIGIN` on Next.js to the private API origin. The API defaults to port 8000 on loopback. The API and worker have separate database roles. The existing `npm run worker` command launches the Python worker. Set `SWEETCOMMERCE_WORKER_MODE` to `timers` or `notices` to run those workloads separately. The default runs both.
 
+## Read application logs
+
+Run **SweetCommerce Persistent** in IntelliJ as usual. The launcher gives the web server, Python API and worker a shared run ID. Each process writes readable UTF-8 files under `logs/<run-id>/<service>-<pid>-<nonce>/`:
+
+- `application.log`: normal operations, warnings and errors.
+- `error.log`: errors only, with the same event ID as the matching application entry.
+- `.1`, `.2` and `.3`: older files retained after size-based rotation.
+
+Open these files in IntelliJ or follow the latest API log from the repository's PowerShell terminal:
+
+```powershell
+$logRun = Get-ChildItem -LiteralPath .\logs -Directory | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+$apiLog = Get-ChildItem -LiteralPath $logRun.FullName -Directory -Filter 'api-*' | Sort-Object LastWriteTime -Descending | Select-Object -First 1
+Get-Content -LiteralPath (Join-Path $apiLog.FullName 'application.log') -Tail 50 -Wait
+```
+
+Press **Ctrl+C** to stop following the file. A `trace_id` connects the web and Python steps for one request; a `span_id` identifies one step, and `parent_span_id` identifies its caller. `request_id` still matches the existing error response and `X-Request-Id` header. `X-Trace-Id` is also returned. Background work has its own trace plus `work_id` and `attempt_id`. A trace viewer or external collector is not required to read these files.
+
+To find all entries for a trace or request, replace the example value below:
+
+```powershell
+$diagnosticId = 'paste-trace-or-request-id-here'
+Get-ChildItem -LiteralPath .\logs -Recurse -File -Filter '*.log*' |
+  Select-String -SimpleMatch $diagnosticId -Context 0,3
+```
+
+Logs omit passwords, verification codes, session cookies, request bodies, SQL, database connection strings and raw exception messages. They do not contain an `outcome` field: event names, status and reason codes describe the result. Files are Git-ignored and are not available through the website. Logging is operational evidence; PostgreSQL remains the source of truth for orders, payments and audit records.
+
+Backend operation entries also identify actions such as `identity.password_sign_in`, `order.submit_order`, `settlement.confirm_receipt`, `refunds.record_refund` and `invoices.download`, with elapsed time and their own child span. Search by `operation=` to find an action. Completed, replayed, rejected and failed calls have distinct event names; method arguments and returned objects are never logged. Invoice template publication and PDF preparation have dedicated entries. DEBUG adds operation starts, routine reads and database acquisition/transaction timing; database waits or successful transactions taking at least one second produce warnings at the default level.
+
+Set `SWEETCOMMERCE_LOG_DIR` to change the directory, or `SWEETCOMMERCE_LOG_LEVEL=DEBUG` temporarily for more diagnostics. The default level is INFO. Each file rotates at 5 MiB with three backups. See the [logging design](output/SD/SD-SweetCommerce-logging.md) for retention, tracing boundaries, configuration and verification evidence.
+
+### Add logging to backend code
+
+Import the shared `LogUtil` class and `LogLevel` enum from `sweetcommerce.log`:
+
+```python
+from sweetcommerce.log import LogUtil, LogLevel
+
+@LogUtil.operation("order.submit_order", level=LogLevel.INFO)
+def submit_order(self, actor, input_data, context):
+    # Business logic only; logging wraps this call.
+    ...
+```
+
+The feature defaults to `order` and the completion level to `LogLevel.INFO`, so both can be omitted. Use `LogLevel.DEBUG` for routine reads. The shared implementation handles timing, trace/span IDs, safe errors and file writing. For explicit events, use `LogUtil.info(event, fixed_message)`, `LogUtil.error(event, fixed_message, error=exception)` or `LogUtil.log(event, fixed_message, level=LogLevel.WARNING)`. The enum defines DEBUG, INFO, WARNING, ERROR and CRITICAL; ERROR and CRITICAL are copied to `error.log`. Use `LogUtil.mark_replay()` when returning an existing command receipt. Never pass customer payloads or credentials. Runtime startup alone calls `LogUtil.configure`; do not create loggers or file handlers in each service. Internal implementation remains in `backend/sweetcommerce/diagnostics/`. Environment settings still use strings such as `SWEETCOMMERCE_LOG_LEVEL=INFO`.
+
 ## Deploy with shared state
 
 Use the same release, public origin, identity key and configuration across API instances. Use the same PostgreSQL database and private object namespace across machines. Apply all migrations once with the migration role before releasing the compatible web, API and workers. Check the private FastAPI `/internal/live` and `/internal/ready` endpoints. Keep FastAPI on a private network behind Next.js. The default Python entry point binds to loopback. An internal deployment can launch the ASGI factory `sweetcommerce.api:create_app` through its process supervisor.
