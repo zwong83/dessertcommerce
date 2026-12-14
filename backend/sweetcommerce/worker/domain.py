@@ -14,6 +14,7 @@ class Claim:
     payload_version: int
     payload: object
     token: UUID
+    attempt_count: int = 0
 
 
 def expected_deadline(work: dict) -> datetime | None:

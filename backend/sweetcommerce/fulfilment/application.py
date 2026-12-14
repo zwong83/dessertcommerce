@@ -8,6 +8,7 @@ from uuid import UUID
 from psycopg import errors
 from psycopg.types.json import Jsonb
 
+from sweetcommerce.log import LogUtil
 from ..capacity.domain import is_handoff_eligible, myt_date, require_role
 from ..capacity.infrastructure import command, database_time, lock_policy, read_days, read_policy, uuid
 from ..capacity.order import bump_capacity_impact, mark_capacity_used, reallocate_capacity
@@ -119,6 +120,7 @@ class FulfilmentService:
             return self.terms()
         return {"version": order["terms_version"], "text": order["fulfilment_snapshot"]["termsText"]}
 
+    @LogUtil.operation("fulfilment.quote_delivery_fee")
     def quote_delivery_fee(self, actor, order_id, version, body, context) -> dict:
         serviceable = boolean(body.get("serviceable"), "whether delivery is serviceable")
         offered = {
@@ -149,6 +151,7 @@ class FulfilmentService:
 
         return self._run(actor, "ADMIN", order_id, version, context, "quoteDeliveryFee", offered, apply)
 
+    @LogUtil.operation("fulfilment.confirm_delivery_fee")
     def confirm_delivery_fee(self, actor, order_id, version, body, context) -> dict:
         fee_version = integer(body.get("feeVersion"), 1, 999, "the fee revision")
         terms_version = safe_text(body.get("termsVersion"), "the terms version", 40)
@@ -187,6 +190,7 @@ class FulfilmentService:
             actor, "CUSTOMER", order_id, version, context, "confirmDeliveryFee", [fee_version, terms_version], apply,
         )
 
+    @LogUtil.operation("fulfilment.cancel_own_order")
     def cancel_own_order(self, actor, order_id, version, body, context) -> dict:
         no_transfer = boolean(body.get("noTransferSent"), "the no-transfer confirmation")
 
@@ -206,6 +210,7 @@ class FulfilmentService:
 
         return self._run(actor, "CUSTOMER", order_id, version, context, "cancelOwnOrder", no_transfer, apply)
 
+    @LogUtil.operation("fulfilment.change_standard_order")
     def change_standard_order(self, actor, order_id, version, body, context) -> dict:
         intent = action_input(body)
 
@@ -316,6 +321,7 @@ class FulfilmentService:
         bump_capacity_impact(conn, [order["service_date"]])
         return store.update_order(conn, order, now, status=status, handoff_at=handoff)
 
+    @LogUtil.operation("fulfilment.reschedule_standard_order")
     def reschedule_standard_order(self, actor, order_id, version, body, context) -> dict:
         recovery = {
             "kind": choice(body.get("recoveryKind"), ("RESCHEDULE", "REDELIVERY"), "the recovery kind"),
@@ -385,6 +391,7 @@ class FulfilmentService:
         status = "READY" if previous in ("READY", "HANDED_OFF", "COMPLETED") else "PREPARING"
         return store.update_order(conn, order, now, status=status, **values)
 
+    @LogUtil.operation("fulfilment.create_delivery_adjustment")
     def create_delivery_adjustment(self, actor, order_id, version, body, context) -> dict:
         recovery = {
             "kind": "DELIVERY_ADJUSTMENT",

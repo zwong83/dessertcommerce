@@ -4,6 +4,9 @@ type Problem = components["schemas"]["Problem"];
 type ProblemCode = Problem["code"];
 
 export class ApiProblem extends Error {
+  diagnosticLogged = false;
+  upstreamRequestId?: string;
+  reasonCode?: "invalid_response";
   constructor(
     readonly code: ProblemCode,
     readonly status: number,

@@ -5,6 +5,7 @@ import re
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
 
+from sweetcommerce.log import LogUtil, LogLevel
 from sweetcommerce.clock import utc_now
 from sweetcommerce.db import Database, iso
 from sweetcommerce.problems import Problem, VersionConflict, validation
@@ -132,6 +133,7 @@ class CapacityService:
         # Production keeps the PostgreSQL clock's precision at the guarded decision point.
         self._clock = None if clock is utc_now else clock
 
+    @LogUtil.operation("capacity.evaluate_availability", level=LogLevel.DEBUG)
     def evaluate_availability(self, actor: CapacityActor | None, input: dict) -> dict:
         require_role(actor, "CUSTOMER")
         handoff = input.get("requestedHandoffAt")
@@ -179,6 +181,7 @@ class CapacityService:
                     break
             return result
 
+    @LogUtil.operation("capacity.get_capacity_calendar", level=LogLevel.DEBUG)
     def get_capacity_calendar(self, actor: CapacityActor | None, start: str, end: str) -> dict:
         require_role(actor, "ADMIN")
         span = date_millis(end) - date_millis(start)
@@ -207,6 +210,7 @@ class CapacityService:
         with self._db.connection() as conn:
             return _project_policy(read_policy(conn))
 
+    @LogUtil.operation("capacity.update_operating_policy")
     def update_operating_policy(self, actor: CapacityActor | None, input: dict, if_match: str,
                                 context: CapacityCommand) -> dict:
         actor_id = require_role(actor, "ADMIN")
@@ -240,6 +244,7 @@ class CapacityService:
 
             return command(conn, actor_id, "updateOperatingPolicy", context, policy, update)
 
+    @LogUtil.operation("capacity.preview_capacity_impact", level=LogLevel.DEBUG)
     def preview_capacity_impact(self, actor: CapacityActor | None, input: dict, context: CapacityCommand,
                                 page: dict | None = None) -> dict:
         actor_id = require_role(actor, "ADMIN")
@@ -290,6 +295,7 @@ class CapacityService:
 
             return command(conn, actor_id, "previewCapacityImpact", context, [edit, limit, cursor], preview)
 
+    @LogUtil.operation("capacity.configure_capacity")
     def configure_capacity(self, actor: CapacityActor | None, input: dict, context: CapacityCommand) -> dict:
         actor_id = require_role(actor, "ADMIN")
         edit = _normalize_edit(input)

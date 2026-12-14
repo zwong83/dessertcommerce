@@ -2,6 +2,7 @@ from base64 import b64encode
 
 from psycopg.types.json import Jsonb
 
+from sweetcommerce.log import LogUtil, LogLevel
 from ..capacity.domain import require_role, uuid
 from ..db import one, rows
 from ..events.domain import MYT
@@ -144,6 +145,7 @@ class InvoiceService:
         with self.db.connection() as conn:
             return _template_view(_template(conn))
 
+    @LogUtil.operation("invoices.save_template")
     def save_template(self, actor, template, version, *, publish):
         admin = require_role(actor, "ADMIN")
         template = validated_template(template)
@@ -161,8 +163,11 @@ class InvoiceService:
                     updated_by = %s WHERE id = 1 RETURNING *
             """, (new_version, Jsonb(template), new_version if publish else current["published_revision"],
                   Jsonb(template if publish else current["published"]), admin))
+        LogUtil.log("invoice.template.published" if publish else "invoice.template.saved",
+             "Invoice template published." if publish else "Invoice template draft saved.")
         return _template_view(record)
 
+    @LogUtil.operation("invoices.preview", level=LogLevel.DEBUG)
     def preview(self, actor, template, kind):
         require_role(actor, "ADMIN")
         return render_preview(render_invoice(validated_template(template), sample_invoice(kind)))
@@ -186,12 +191,14 @@ class InvoiceService:
                 result["canIssue"] = [kind for kind in eligible if kind not in existing]
         return result
 
+    @LogUtil.operation("invoices.issue_existing")
     def issue_existing(self, actor, event_id, kind):
         require_role(actor, "ADMIN")
         with self.db.transaction() as conn:
             event = lock_event(conn, uuid(event_id))
             existing = one(conn, "SELECT number FROM event_invoice WHERE event_id = %s AND kind = %s", (event["id"], kind))
             if existing:
+                LogUtil.mark_replay()
                 return {"kind": kind, "number": _number(existing["number"])}
             if not _has_billing_source(event):
                 raise InvalidTransition("The event contact and venue are required to issue this invoice.")
@@ -214,6 +221,7 @@ class InvoiceService:
                 number = issue_extras(conn, event, quote, bill["lines"], charge["expected_minor"], charge["due_at"], now)
         return {"kind": kind, "number": _number(number)}
 
+    @LogUtil.operation("invoices.download")
     def download(self, actor, event_id, kind, *, admin):
         account = require_role(actor, "ADMIN" if admin else "CUSTOMER")
         with self.db.transaction() as conn:
@@ -223,6 +231,7 @@ class InvoiceService:
                 raise ResourceNotFound("The invoice was not found.")
             number = _number(invoice["number"])
             pdf = invoice["pdf"]
+            cached = pdf is not None
             if pdf is None:
                 source = invoice["source"]
                 rendered = render_invoice(source["template"], {**source["data"], "number": number})
@@ -230,4 +239,6 @@ class InvoiceService:
                     UPDATE event_invoice SET pdf = %s WHERE event_id = %s AND kind = %s AND pdf IS NULL
                 """, (rendered, event["id"], kind))
                 pdf = one(conn, "SELECT pdf FROM event_invoice WHERE event_id = %s AND kind = %s", (event["id"], kind))["pdf"]
+        LogUtil.log("invoice.pdf.prepared", "Issued invoice PDF prepared.",
+             level=LogLevel.DEBUG if cached else LogLevel.INFO, reason_code="CACHED" if cached else "RENDERED")
         return number, pdf

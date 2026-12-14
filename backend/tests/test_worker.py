@@ -27,8 +27,11 @@ def test_worker_propagates_unexpected_poll_failure_for_supervisor():
         run_worker(fail, Event())
 
 
-def test_worker_requires_its_own_dsn_and_emits_only_safe_error(monkeypatch, capsys):
+def test_worker_requires_its_own_dsn_and_emits_only_safe_error(monkeypatch, tmp_path):
     monkeypatch.delenv("SWEETCOMMERCE_WORKER_DATABASE_URL", raising=False)
     monkeypatch.setenv("DATABASE_URL", "api-dsn")
+    monkeypatch.setenv("SWEETCOMMERCE_LOG_DIR", str(tmp_path))
     assert cli() == 1
-    assert capsys.readouterr().err == '{"feature":"worker","action":"run","outcome":"failed"}\n'
+    text = "".join(path.read_text(encoding="utf-8") for path in tmp_path.rglob("error.log"))
+    assert "process.failed" in text and 'error_type="RuntimeError"' in text
+    assert "api-dsn" not in text and "outcome=" not in text

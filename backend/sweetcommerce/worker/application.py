@@ -1,5 +1,11 @@
+from time import perf_counter
+
+from opentelemetry.context import Context
+from opentelemetry.trace import SpanKind, Status, StatusCode
+
 from ..capacity.order import release_capacity
 from ..db import Database
+from sweetcommerce.log import LogUtil, LogLevel
 from . import infrastructure as store
 from .domain import Claim, active_deadline, expected_deadline, review_window_start
 
@@ -45,4 +51,16 @@ def apply_expiry(db: Database, claim: Claim) -> str:
 
 def poll_expiry(db: Database) -> str | None:
     claim = claim_expiry(db)
-    return apply_expiry(db, claim) if claim is not None else None
+    if claim is None:
+        return None
+    started = perf_counter()
+    with LogUtil.span("worker.expiry", feature="worker", kind=SpanKind.CONSUMER, context=Context(),
+              work_id=claim.id, attempt_id=claim.token, attempt_no=claim.attempt_count, completion=True) as active:
+        result = apply_expiry(db, claim)
+        if result == "invalid":
+            active.set_status(Status(StatusCode.ERROR))
+        LogUtil.log("worker.expiry.completed", "Expiry work processed.",
+             level=LogLevel.ERROR if result == "invalid" else LogLevel.WARNING if result == "stale-lease" else LogLevel.INFO,
+             duration_ms=round((perf_counter() - started) * 1000, 2),
+             reason_code=result.upper().replace("-", "_"))
+        return result

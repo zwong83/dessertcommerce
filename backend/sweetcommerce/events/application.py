@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from psycopg.types.json import Jsonb
 
+from sweetcommerce.log import LogUtil
 from ..capacity.domain import require_role, uuid
 from ..capacity.infrastructure import command
 from ..db import one
@@ -25,6 +26,7 @@ class EventService:
         self.qr_url = duitnow_qr_url
         self.clock = clock
 
+    @LogUtil.operation("catering.submit_event_request")
     def submit_event_request(self, actor, body, context):
         actor_id = require_role(actor, "CUSTOMER")
         request = domain.intake(body)
@@ -106,6 +108,7 @@ class EventService:
         except (Problem, KeyError, TypeError):
             raise unavailable() from None
 
+    @LogUtil.operation("catering.issue_event_quote")
     def issue_event_quote(self, actor, event_id, body, expected, context):
         details = domain.quote_details(body)
 
@@ -143,6 +146,7 @@ class EventService:
             actor, event_id, body, expected, context, admin=True, operation="issueEventQuote", apply=apply,
         )
 
+    @LogUtil.operation("catering.accept_event_quote")
     def accept_event_quote(self, actor, event_id, body, expected, context):
         consent = domain.acceptance(body)
 
@@ -176,6 +180,7 @@ class EventService:
             actor, event_id, body, expected, context, admin=False, operation="acceptEventQuote", apply=apply,
         )
 
+    @LogUtil.operation("catering.cancel_event_request")
     def cancel_event_request(self, actor, event_id, body, expected, context):
         domain.object_fields(body, ("noTransferSent",))
         domain.confirmed(body, "noTransferSent")
@@ -187,6 +192,7 @@ class EventService:
             actor, event_id, body, expected, context, admin=False, operation="cancelEventRequest", apply=apply,
         )
 
+    @LogUtil.operation("catering.change_event_booking")
     def change_event_booking(self, actor, event_id, body, expected, context):
         action = domain.choice(body.get("action"), ACTION_REQUIRED, "the event action")
         required, optional = ACTION_REQUIRED[action]
@@ -269,6 +275,7 @@ class EventService:
         store.record_audit(conn, actor_id, event["id"], "CANCEL", context, basis=basis, change=attestations)
         store.notice(conn, event, "EVENT_CANCELLED", now)
 
+    @LogUtil.operation("catering.reschedule_event_booking")
     def reschedule_event_booking(self, actor, event_id, body, expected, context):
         details = domain.reschedule_details(body)
 

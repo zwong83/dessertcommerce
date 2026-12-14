@@ -6,6 +6,7 @@ from uuid import uuid4
 
 from psycopg import errors
 
+from sweetcommerce.log import LogUtil
 from ..capacity.domain import (
     add_days,
     can_fit_capacity,
@@ -119,6 +120,7 @@ class OrderService:
                     raise
                 time.sleep(random.randint(10, 30) / 1000)
 
+    @LogUtil.operation("order.review_checkout")
     def review_checkout(self, actor, input_data: object) -> dict:
         actor_id = require_role(actor, "CUSTOMER")
         checkout = parse_checkout_review(input_data)
@@ -149,6 +151,7 @@ class OrderService:
 
         return self._checkout_transaction(run)
 
+    @LogUtil.operation("order.submit_order")
     def submit_order(self, actor, input_data: object, context: CapacityCommand) -> dict:
         actor_id = require_role(actor, "CUSTOMER")
         checkout, submission = parse_submit_order(input_data)
@@ -235,6 +238,7 @@ class OrderService:
             state, updated_at = review_outcome(review, datetime.fromisoformat(database_time(conn, self.clock)))
             return {"state": state, "orderId": order_id, "updatedAt": iso(updated_at)}
 
+    @LogUtil.operation("order.abandon_or_resolve_checkout")
     def abandon_or_resolve_checkout(self, actor, review_id: str, context: CapacityCommand) -> dict:
         actor_id = require_role(actor, "CUSTOMER")
         review_id = uuid(review_id)
