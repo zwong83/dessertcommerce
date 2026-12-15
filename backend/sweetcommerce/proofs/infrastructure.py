@@ -8,6 +8,7 @@ from PIL import Image
 from psycopg.errors import QueryCanceled
 from psycopg.types.json import Jsonb
 
+from sweetcommerce.enums.order import OrderStatus
 from ..capacity.order import bump_capacity_impact
 from ..db import one, rows
 from .domain import invalid_file, storage_unavailable
@@ -210,7 +211,7 @@ def mark_in_review(conn, order: dict, charge_id: str, now) -> None:
         (now, order["id"]),
     )
     mark_charge_in_review(conn, charge_id)
-    if order["status"] != "PAYMENT_REVIEW":
+    if order["status"] != OrderStatus.PAYMENT_REVIEW:
         bump_capacity_impact(conn, [order["service_date"]])
 
 

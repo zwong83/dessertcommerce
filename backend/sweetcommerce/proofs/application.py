@@ -5,6 +5,8 @@ from itertools import islice
 from typing import Protocol
 from uuid import uuid4
 
+from sweetcommerce.enums.identity import Role
+from sweetcommerce.enums.settlement import ChargeCategory
 from sweetcommerce.log import LogUtil
 from ..capacity.infrastructure import CapacityCommand, command
 from ..db import Database, one
@@ -92,7 +94,7 @@ class ProofService:
 
     @LogUtil.operation("proofs.submit_charge_proof")
     def submit_charge_proof(self, actor, charge_id: str, data: bytes, media_type: str, context: CapacityCommand) -> dict:
-        actor_id = require_role(actor, "CUSTOMER")
+        actor_id = require_role(actor, Role.CUSTOMER)
         charge_id = identifier(charge_id, "charge ID")
         media_type = check_media_type(media_type)
         idem_key = identifier(context.idempotency_key, "Idempotency-Key")
@@ -152,7 +154,7 @@ class ProofService:
         now = self._now(conn)
         if event_id is not None:
             disposition = proof_disposition(conn, parent, charge, now)
-        elif charge["category"] == "STANDARD_ADJUSTMENT":
+        elif charge["category"] == ChargeCategory.STANDARD_ADJUSTMENT:
             disposition = adjustment_disposition(parent, charge)
         else:
             disposition = standard_disposition(parent, charge, now)
@@ -163,7 +165,7 @@ class ProofService:
         if disposition == "TIMELY":
             if event_id is not None:
                 mark_proof_review(conn, parent, charge, now)
-            elif charge["category"] == "STANDARD_ADJUSTMENT":
+            elif charge["category"] == ChargeCategory.STANDARD_ADJUSTMENT:
                 store.mark_charge_in_review(conn, charge_id)
             else:
                 store.mark_in_review(conn, parent, charge_id, now)
@@ -173,7 +175,7 @@ class ProofService:
         return proof_view(proof)
 
     def list_payment_proofs(self, actor, charge_id: str, *, limit=None, cursor=None, request_id=None) -> dict:
-        actor_id = require_role(actor, "ADMIN")
+        actor_id = require_role(actor, Role.ADMIN)
         charge_id = identifier(charge_id, "charge ID")
         count, after, anchor = page_bounds(charge_id, limit, cursor)
         with self._db.transaction() as conn:
@@ -189,7 +191,7 @@ class ProofService:
 
     @LogUtil.operation("proofs.get_payment_proof_content")
     def get_payment_proof_content(self, actor, proof_id: str, request_id: str) -> tuple[bytes, str]:
-        actor_id = require_role(actor, "ADMIN")
+        actor_id = require_role(actor, Role.ADMIN)
         proof_id = identifier(proof_id, "proof ID")
         with self._db.connection() as conn:
             record = store.proof_object(conn, proof_id)

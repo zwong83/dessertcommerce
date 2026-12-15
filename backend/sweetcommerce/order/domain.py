@@ -1,35 +1,13 @@
 from collections.abc import Callable
 from datetime import datetime, timedelta
-from enum import StrEnum
 from typing import TypedDict
 
+from sweetcommerce.enums.order import OrderStatus, PaymentMethod
 from ..capacity.domain import FulfilmentMode
 
 PROOF_WINDOW = timedelta(minutes=30)
 SUBMIT_OPERATION = "submitOrder"
 ABANDON_OPERATION = "abandonOrResolveCheckout"
-
-
-class PaymentMethod(StrEnum):
-    DUITNOW = "DUITNOW"
-    CASH = "CASH"
-
-
-class OrderStatus(StrEnum):
-    AWAITING_FEE = "AWAITING_FEE"
-    AWAITING_CASH = "AWAITING_CASH"
-    PENDING_PROOF = "PENDING_PROOF"
-    PAYMENT_REVIEW = "PAYMENT_REVIEW"
-    EXCEPTION = "EXCEPTION"
-    ACCEPTED = "ACCEPTED"
-    PREPARING = "PREPARING"
-    READY = "READY"
-    HANDED_OFF = "HANDED_OFF"
-    COMPLETED = "COMPLETED"
-    EXPIRED = "EXPIRED"
-    CANCELLED = "CANCELLED"
-    REJECTED = "REJECTED"
-    NO_SHOW = "NO_SHOW"
 
 
 REVIEW_INSTRUCTIONS = {

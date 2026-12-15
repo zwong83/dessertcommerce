@@ -3,12 +3,15 @@ import binascii
 import json
 from datetime import date, datetime
 
+from sweetcommerce.constants import PaginationLimits
+from sweetcommerce.enums.identity import Role
+from sweetcommerce.enums.work import WorkItemKind
 from ..capacity.domain import require_role, uuid
 from ..problems import validation
 from .domain import work_item
 from .infrastructure import list_work
 
-KINDS = {"ORDER", "EVENT", "PROOF", "NOTICE", "PAYMENT_EXCEPTION"}
+KINDS = {WorkItemKind.ORDER, WorkItemKind.EVENT, WorkItemKind.PROOF, WorkItemKind.NOTICE, WorkItemKind.PAYMENT_EXCEPTION}
 
 
 def _cursor(raw, filters):
@@ -31,14 +34,14 @@ class WorkService:
         self.db = db
 
     def list(self, actor, *, limit=None, cursor=None, kind=None, status=None, service_date=None):
-        require_role(actor, "ADMIN")
+        require_role(actor, Role.ADMIN)
         if kind is not None and kind not in KINDS:
             raise validation("Choose a work kind.")
         if status is not None and (not status.strip() or len(status) > 40):
             raise validation("Choose a work status.")
         try:
-            limit = 25 if limit is None else int(limit)
-            if not 1 <= limit <= 100:
+            limit = PaginationLimits.DEFAULT if limit is None else int(limit)
+            if not 1 <= limit <= PaginationLimits.MAXIMUM:
                 raise ValueError
             if service_date is not None and date.fromisoformat(service_date).isoformat() != service_date:
                 raise ValueError

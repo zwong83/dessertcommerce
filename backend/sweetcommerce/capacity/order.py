@@ -2,12 +2,13 @@ from collections.abc import Iterable
 from datetime import date as Date
 from typing import Literal
 from uuid import UUID
+from http import HTTPStatus
 
 from psycopg import Connection
 
+from sweetcommerce.enums.problems import ProblemCode
 from sweetcommerce.db import one, rows
 from sweetcommerce.problems import InvalidTransition, Problem
-
 from .domain import (
     Timestamp,
     can_fit_capacity,
@@ -48,7 +49,7 @@ def reallocate_capacity(
 
 
 def _unavailable() -> Problem:
-    return Problem("CAPACITY_UNAVAILABLE", 409, "This handoff is unavailable. Choose another time.")
+    return Problem(ProblemCode.CAPACITY_UNAVAILABLE, HTTPStatus.CONFLICT, "This handoff is unavailable. Choose another time.")
 
 
 def _allocate(conn: Connection, order_id: str, handoff_at: Timestamp, state: AllocationState,

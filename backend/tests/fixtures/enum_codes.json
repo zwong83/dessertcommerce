@@ -1,0 +1,165 @@
+{
+  "sweetcommerce.enums.capacity.FulfilmentMode": {
+    "PICKUP": "PICKUP",
+    "MERCHANT_LALAMOVE": "MERCHANT_LALAMOVE",
+    "CUSTOMER_LALAMOVE": "CUSTOMER_LALAMOVE"
+  },
+  "sweetcommerce.enums.catalogue.ProductStatus": {
+    "DRAFT": "DRAFT",
+    "LISTED": "LISTED",
+    "UNLISTED": "UNLISTED",
+    "SUSPENDED": "SUSPENDED",
+    "SOLD_OUT": "SOLD_OUT",
+    "ARCHIVED": "ARCHIVED"
+  },
+  "sweetcommerce.enums.events.EventStatus": {
+    "APPLIED": "APPLIED",
+    "QUOTED": "QUOTED",
+    "AWAITING_DEPOSIT": "AWAITING_DEPOSIT",
+    "DEPOSIT_REVIEW": "DEPOSIT_REVIEW",
+    "BOOKED": "BOOKED",
+    "BALANCE_GRACE": "BALANCE_GRACE",
+    "PROCEEDING": "PROCEEDING",
+    "EQUIPMENT_CHECK": "EQUIPMENT_CHECK",
+    "ADDITIONAL_BILL": "ADDITIONAL_BILL",
+    "COMPLETED": "COMPLETED",
+    "EXPIRED": "EXPIRED",
+    "CANCELLED": "CANCELLED",
+    "DECLINED": "DECLINED",
+    "EXCEPTION": "EXCEPTION"
+  },
+  "sweetcommerce.enums.identity.Role": {
+    "CUSTOMER": "CUSTOMER",
+    "ADMIN": "ADMIN"
+  },
+  "sweetcommerce.enums.identity.Purpose": {
+    "SIGN_IN": "SIGN_IN",
+    "RECOVERY": "RECOVERY",
+    "CUSTOMER_LOGIN": "CUSTOMER_LOGIN",
+    "CUSTOMER_SIGNUP": "CUSTOMER_SIGNUP",
+    "MERCHANT_SETUP": "MERCHANT_SETUP"
+  },
+  "sweetcommerce.enums.identity.PasswordAction": {
+    "SIGN_IN": "PASSWORD_SIGN_IN",
+    "SIGN_UP": "PASSWORD_SIGN_UP",
+    "CHANGE": "PASSWORD_CHANGE",
+    "MERCHANT_SIGN_IN": "MERCHANT_PASSWORD_SIGN_IN"
+  },
+  "sweetcommerce.enums.invoices.InvoiceKind": {
+    "BOOKING": "booking",
+    "EXTRAS": "extras"
+  },
+  "sweetcommerce.enums.notices.DeliveryOutcome": {
+    "DELIVERED": "DELIVERED",
+    "FAILED": "FAILED",
+    "UNKNOWN": "UNKNOWN"
+  },
+  "sweetcommerce.enums.notices.NoticeChannel": {
+    "WHATSAPP": "WHATSAPP",
+    "SMS": "SMS",
+    "EMAIL": "EMAIL"
+  },
+  "sweetcommerce.enums.order.PaymentMethod": {
+    "DUITNOW": "DUITNOW",
+    "CASH": "CASH"
+  },
+  "sweetcommerce.enums.order.OrderStatus": {
+    "AWAITING_FEE": "AWAITING_FEE",
+    "AWAITING_CASH": "AWAITING_CASH",
+    "PENDING_PROOF": "PENDING_PROOF",
+    "PAYMENT_REVIEW": "PAYMENT_REVIEW",
+    "EXCEPTION": "EXCEPTION",
+    "ACCEPTED": "ACCEPTED",
+    "PREPARING": "PREPARING",
+    "READY": "READY",
+    "HANDED_OFF": "HANDED_OFF",
+    "COMPLETED": "COMPLETED",
+    "EXPIRED": "EXPIRED",
+    "CANCELLED": "CANCELLED",
+    "REJECTED": "REJECTED",
+    "NO_SHOW": "NO_SHOW"
+  },
+  "sweetcommerce.enums.problems.ProblemCode": {
+    "CAPACITY_UNAVAILABLE": "CAPACITY_UNAVAILABLE",
+    "CREDENTIALS_INVALID": "CREDENTIALS_INVALID",
+    "CURRENT_PASSWORD_INCORRECT": "CURRENT_PASSWORD_INCORRECT",
+    "DEPENDENCY_UNAVAILABLE": "DEPENDENCY_UNAVAILABLE",
+    "DEPOSIT_DISPOSITION_REQUIRED": "DEPOSIT_DISPOSITION_REQUIRED",
+    "FEE_CHANGED": "FEE_CHANGED",
+    "FORBIDDEN": "FORBIDDEN",
+    "IDEMPOTENCY_CONFLICT": "IDEMPOTENCY_CONFLICT",
+    "INTERNAL": "INTERNAL",
+    "INVALID_TRANSITION": "INVALID_TRANSITION",
+    "NOT_FOUND": "NOT_FOUND",
+    "ORIGIN_DENIED": "ORIGIN_DENIED",
+    "OTP_INVALID": "OTP_INVALID",
+    "PASSWORD_CHANGED": "PASSWORD_CHANGED",
+    "PAYLOAD_TOO_LARGE": "PAYLOAD_TOO_LARGE",
+    "QUOTE_EXPIRED": "QUOTE_EXPIRED",
+    "RATE_LIMITED": "RATE_LIMITED",
+    "REFUND_LIMIT_EXCEEDED": "REFUND_LIMIT_EXCEEDED",
+    "REGISTRATION_CONFLICT": "REGISTRATION_CONFLICT",
+    "REVIEW_STALE": "REVIEW_STALE",
+    "TERMS_CHANGED": "TERMS_CHANGED",
+    "UNAUTHENTICATED": "UNAUTHENTICATED",
+    "UNSUPPORTED_MEDIA": "UNSUPPORTED_MEDIA",
+    "USERNAME_CHANGE_LOCKED": "USERNAME_CHANGE_LOCKED",
+    "USERNAME_UNAVAILABLE": "USERNAME_UNAVAILABLE",
+    "VALIDATION": "VALIDATION",
+    "VERSION_CONFLICT": "VERSION_CONFLICT"
+  },
+  "sweetcommerce.enums.refunds.RefundStatus": {
+    "RESERVED": "RESERVED",
+    "UNCERTAIN": "UNCERTAIN",
+    "VOIDED": "VOIDED",
+    "POSTED": "POSTED"
+  },
+  "sweetcommerce.enums.refunds.RefundReconciliation": {
+    "PAYOUT_UNCERTAIN": "PAYOUT_UNCERTAIN",
+    "CONFIRMED_NOT_PAID": "CONFIRMED_NOT_PAID"
+  },
+  "sweetcommerce.enums.settlement.ChargeCategory": {
+    "STANDARD": "STANDARD",
+    "STANDARD_ADJUSTMENT": "STANDARD_ADJUSTMENT",
+    "EVENT_DEPOSIT": "EVENT_DEPOSIT",
+    "EVENT_BALANCE": "EVENT_BALANCE",
+    "EVENT_EXTRA": "EVENT_EXTRA"
+  },
+  "sweetcommerce.enums.settlement.ChargeState": {
+    "OPEN": "OPEN",
+    "PROOF_REVIEW": "PROOF_REVIEW",
+    "PAID": "PAID",
+    "DISPUTED": "DISPUTED",
+    "EXPIRED": "EXPIRED",
+    "CANCELLED": "CANCELLED",
+    "PARTIALLY_REFUNDED": "PARTIALLY_REFUNDED",
+    "REFUNDED": "REFUNDED"
+  },
+  "sweetcommerce.enums.work.WorkKind": {
+    "NOTICE": "NOTICE",
+    "STANDARD_PROOF_EXPIRY": "STANDARD_PROOF_EXPIRY",
+    "STANDARD_TOP_UP_EXPIRY": "STANDARD_TOP_UP_EXPIRY",
+    "EVENT_QUOTE_EXPIRY": "EVENT_QUOTE_EXPIRY",
+    "EVENT_BALANCE_DUE": "EVENT_BALANCE_DUE"
+  },
+  "sweetcommerce.enums.work.WorkState": {
+    "READY": "READY",
+    "LEASED": "LEASED",
+    "SUCCEEDED": "SUCCEEDED",
+    "DEAD": "DEAD"
+  },
+  "sweetcommerce.enums.work.WorkItemKind": {
+    "ORDER": "ORDER",
+    "EVENT": "EVENT",
+    "PROOF": "PROOF",
+    "NOTICE": "NOTICE",
+    "PAYMENT_EXCEPTION": "PAYMENT_EXCEPTION"
+  },
+  "sweetcommerce.diagnostics.levels.LogLevel": {
+    "DEBUG": "DEBUG",
+    "INFO": "INFO",
+    "WARNING": "WARNING",
+    "ERROR": "ERROR",
+    "CRITICAL": "CRITICAL"
+  }
+}

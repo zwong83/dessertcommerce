@@ -1,12 +1,16 @@
+from http import HTTPStatus
+
 from fastapi import APIRouter, Request
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import Response
 
+from sweetcommerce.enums.identity import Role
+from sweetcommerce.enums.problems import ProblemCode
 from ..capacity.infrastructure import CapacityCommand
-from ..http import require_session
 from ..problems import Problem
 from .application import ProofService
 from .domain import MAX_PROOF_BYTES, MEDIA_EXTENSIONS, check_media_type, identifier, oversized, unsupported_media
+from ..http import require_session
 
 
 async def _read_proof(request: Request) -> bytes:
@@ -17,7 +21,7 @@ async def _read_proof(request: Request) -> bytes:
     length = request.headers.get("content-length")
     if length is not None:
         if not length.isascii() or not length.isdecimal():
-            raise Problem("VALIDATION", 400, "Provide a valid Content-Length.")
+            raise Problem(ProblemCode.VALIDATION, HTTPStatus.BAD_REQUEST, "Provide a valid Content-Length.")
         length = length.lstrip("0") or "0"
         if len(length) > 7 or int(length) > MAX_PROOF_BYTES:
             raise oversized()
@@ -32,9 +36,9 @@ async def _read_proof(request: Request) -> bytes:
 def router(service: ProofService, identity, origin: str) -> APIRouter:
     routes = APIRouter()
 
-    @routes.post("/charges/{chargeId}/proof", status_code=201, operation_id="submitChargeProof")
+    @routes.post("/charges/{chargeId}/proof", status_code=HTTPStatus.CREATED, operation_id="submitChargeProof")
     async def submit(request: Request, chargeId: str):
-        actor = await run_in_threadpool(require_session, request, identity, origin, "CUSTOMER", write=True)
+        actor = await run_in_threadpool(require_session, request, identity, origin, Role.CUSTOMER, write=True)
         charge_id = identifier(chargeId, "charge ID")
         key = identifier(request.headers.get("idempotency-key"), "Idempotency-Key")
         media_type = check_media_type(request.headers.get("x-file-media-type"))
@@ -44,7 +48,7 @@ def router(service: ProofService, identity, origin: str) -> APIRouter:
 
     @routes.get("/admin/charges/{chargeId}/proofs", operation_id="listPaymentProofs")
     def proofs(request: Request, chargeId: str):
-        actor = require_session(request, identity, origin, "ADMIN")
+        actor = require_session(request, identity, origin, Role.ADMIN)
         return service.list_payment_proofs(
             actor, chargeId, limit=request.query_params.get("limit"), cursor=request.query_params.get("cursor"),
             request_id=request.state.request_id,
@@ -52,7 +56,7 @@ def router(service: ProofService, identity, origin: str) -> APIRouter:
 
     @routes.get("/admin/proofs/{proofId}/content", operation_id="getPaymentProofContent")
     def content(request: Request, proofId: str):
-        actor = require_session(request, identity, origin, "ADMIN")
+        actor = require_session(request, identity, origin, Role.ADMIN)
         proof_id = identifier(proofId, "proof ID")
         data, media_type = service.get_payment_proof_content(actor, proof_id, request.state.request_id)
         return Response(data, media_type="application/octet-stream", headers={

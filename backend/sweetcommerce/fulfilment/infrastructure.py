@@ -1,9 +1,14 @@
 from datetime import datetime
 from uuid import uuid4
+from http import HTTPStatus
 
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
+from sweetcommerce.enums.capacity import FulfilmentMode
+from sweetcommerce.enums.order import OrderStatus, PaymentMethod
+from sweetcommerce.enums.problems import ProblemCode
+from sweetcommerce.enums.settlement import ChargeCategory, ChargeState
 from ..capacity.domain import can_fit_capacity, is_handoff_eligible, myt_date, product_demand
 from ..capacity.infrastructure import (
     database_time, lock_policy, read_days, read_limits, read_policy, read_variants,
@@ -57,9 +62,9 @@ def _enqueue_lifecycle_notice(conn, order: dict, action: str, now: datetime, cha
     if action == "QUOTE_DELIVERY_FEE" and change["serviceable"]:
         name = "STANDARD_FEE_OFFERED"
     elif action == "REJECT":
-        name = "STANDARD_CASH_REJECTED" if order["payment_method"] == "CASH" else "STANDARD_REJECTED"
+        name = "STANDARD_CASH_REJECTED" if order["payment_method"] == PaymentMethod.CASH else "STANDARD_REJECTED"
     elif action == "HANDOFF":
-        name = "STANDARD_COMPLETED" if change["toStatus"] == "COMPLETED" else "STANDARD_HANDED_OFF"
+        name = "STANDARD_COMPLETED" if change["toStatus"] == OrderStatus.COMPLETED else "STANDARD_HANDED_OFF"
     if name is not None:
         milestone(conn, order["id"], name, change["orderVersion"], now,
                   status=change["toStatus"], orderVersion=change["orderVersion"])
@@ -82,9 +87,9 @@ def accept_order(conn, order, *, actor_id, now, allocation_already_committed=Fal
         return order
     now = datetime.fromisoformat(now) if isinstance(now, str) else now
     handoff = order["promised_handoff_at"] or order["requested_handoff_at"]
-    if order["payment_method"] == "CASH":
+    if order["payment_method"] == PaymentMethod.CASH:
         require(
-            order["status"] == "AWAITING_CASH" and order["fulfilment"] == "PICKUP",
+            order["status"] == OrderStatus.AWAITING_CASH and order["fulfilment"] == FulfilmentMode.PICKUP,
             "This order is not awaiting Cash pickup acceptance.",
         )
         if not allocation_already_committed:
@@ -96,7 +101,7 @@ def accept_order(conn, order, *, actor_id, now, allocation_already_committed=Fal
         )
     else:
         require(
-            order["status"] in ("PENDING_PROOF", "PAYMENT_REVIEW", "EXCEPTION"),
+            order["status"] in (OrderStatus.PENDING_PROOF, OrderStatus.PAYMENT_REVIEW, OrderStatus.EXCEPTION),
             "This order is not awaiting verified payment.",
         )
         if not allocation_already_committed:
@@ -106,9 +111,9 @@ def accept_order(conn, order, *, actor_id, now, allocation_already_committed=Fal
             )
     consume_cart(conn, order, now)
     updated = update_order(
-        conn, order, now, status="ACCEPTED", accepted_at=now, promised_handoff_at=handoff, service_date=myt_date(handoff),
+        conn, order, now, status=OrderStatus.ACCEPTED, accepted_at=now, promised_handoff_at=handoff, service_date=myt_date(handoff),
     )
-    audit(conn, order, actor_id, "ACCEPT", now, str(order["id"]), change={"fromStatus": order["status"], "toStatus": "ACCEPTED"})
+    audit(conn, order, actor_id, "ACCEPT", now, str(order["id"]), change={"fromStatus": order["status"], "toStatus": OrderStatus.ACCEPTED})
     return updated
 
 
@@ -151,7 +156,7 @@ def check_offer_capacity(conn, order: dict, handoff: str, clock) -> None:
         or not is_handoff_eligible(policy, database_time(conn, clock), handoff, prep)
         or not can_fit_capacity(days[0] if days else None, limits, demand)
     ):
-        raise Problem("CAPACITY_UNAVAILABLE", 409, "Choose an available handoff time.")
+        raise Problem(ProblemCode.CAPACITY_UNAVAILABLE, HTTPStatus.CONFLICT, "Choose an available handoff time.")
 
 
 def latest_offer(conn, order: dict) -> dict | None:
@@ -177,7 +182,7 @@ def locked_charges(conn, order_id) -> list[dict]:
 
 
 def standard_charge(charges: list[dict]) -> dict | None:
-    return next((charge for charge in charges if charge["category"] == "STANDARD"), None)
+    return next((charge for charge in charges if charge["category"] == ChargeCategory.STANDARD), None)
 
 
 def payment_evidence(conn, charge_ids: list) -> bool:
@@ -211,7 +216,7 @@ def record_refund_obligations(conn, charges: list[dict], actor_id: str) -> None:
 
 
 def collect_cash(conn, order: dict, charge: dict, actor_id: str, handoff: datetime, now: datetime) -> None:
-    require(charge is not None and charge["state"] == "OPEN", "This Cash charge cannot be collected.")
+    require(charge is not None and charge["state"] == ChargeState.OPEN, "This Cash charge cannot be collected.")
     if charge["expected_minor"]:
         conn.execute(
             """INSERT INTO money_entry
@@ -248,7 +253,7 @@ def adjustment_charge(conn, order: dict, agreement_id: str, amount_minor: int, n
 
 
 def paid_infeasible_case(conn, charge: dict | None) -> bool:
-    if charge is None or charge["state"] not in ("DISPUTED", "PROOF_REVIEW"):
+    if charge is None or charge["state"] not in (ChargeState.DISPUTED, ChargeState.PROOF_REVIEW):
         return False
     state = one(
         conn,
@@ -285,7 +290,7 @@ def latest_recovery(conn, order_id) -> dict | None:
 
 
 def status_before_incident(conn, order: dict) -> str | None:
-    if order["status"] != "EXCEPTION":
+    if order["status"] != OrderStatus.EXCEPTION:
         return order["status"]
     event = one(
         conn,

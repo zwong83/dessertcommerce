@@ -1,3 +1,6 @@
+from sweetcommerce.constants import MoneyLimits
+from sweetcommerce.enums.identity import Role
+from sweetcommerce.enums.refunds import RefundReconciliation, RefundStatus
 from sweetcommerce.log import LogUtil
 from ..capacity.domain import require_role, uuid
 from ..capacity.infrastructure import CapacityCommand, command
@@ -38,7 +41,7 @@ class RefundService:
 
     @LogUtil.operation("refunds.reserve_refund")
     def reserve_refund(self, actor, charge_id, body: dict, context: CapacityCommand) -> dict:
-        actor_id = require_role(actor, "ADMIN")
+        actor_id = require_role(actor, Role.ADMIN)
         charge_id = uuid(charge_id)
         receipt_id = uuid(body.get("receiptId"))
         amount = positive_integer(body.get("amountMinor"), "the refund amount")
@@ -57,10 +60,10 @@ class RefundService:
                 intent = store.reserve_intent(conn, receipt_id, actor_id, amount, explanation, now)
                 charge = settlement.update_charge(conn, charge_id, charge["state"])
                 settlement.record_audit(conn, actor_id, intent["id"], "RESERVE_REFUND", context, {
-                    "chargeId": charge_id, "receiptId": receipt_id, "amountMinor": amount, "state": "RESERVED",
+                    "chargeId": charge_id, "receiptId": receipt_id, "amountMinor": amount, "state": RefundStatus.RESERVED,
                 })
                 return {
-                    "refundIntentId": str(intent["id"]), "state": "RESERVED",
+                    "refundIntentId": str(intent["id"]), "state": RefundStatus.RESERVED,
                     "charge": _project_charge(conn, charge, now),
                 }
 
@@ -70,12 +73,12 @@ class RefundService:
 
     @LogUtil.operation("refunds.record_refund")
     def record_refund(self, actor, charge_id, body: dict, context: CapacityCommand) -> dict:
-        actor_id = require_role(actor, "ADMIN")
+        actor_id = require_role(actor, Role.ADMIN)
         charge_id = uuid(charge_id)
         intent_id = uuid(body.get("refundIntentId"))
         expected = positive_integer(body.get("expectedVersion"), "the charge version")
         details = {
-            "amountMinor": positive_integer(body.get("amountMinor"), "the refund amount", 999_999_999),
+            "amountMinor": positive_integer(body.get("amountMinor"), "the refund amount", MoneyLimits.MAX_MINOR),
             "externalReference": movement_reference(body.get("externalReference")),
             "refundedAt": payout_time(body.get("refundedAt")),
             "reason": reason(body.get("reason")),
@@ -101,14 +104,14 @@ class RefundService:
                 if details["refundedAt"] > now:
                     raise validation("The actual payout time cannot be in the future.")
                 movement_id = store.append_payout(conn, charge_id, receipt, actor_id, details, now)
-                store.dispose_intent(conn, intent_id, "POSTED", details["reason"], now, entry_id=movement_id)
+                store.dispose_intent(conn, intent_id, RefundStatus.POSTED, details["reason"], now, entry_id=movement_id)
                 money = store.money_totals(conn, charge_id)
                 state = charge_state_after_payout(parent, charge, money)
                 charge = settlement.update_charge(conn, charge_id, state)
                 milestone(conn, parent["id"], "REFUND_POSTED", movement_id, now, chargeId=str(charge_id))
                 settlement.record_audit(conn, actor_id, intent_id, "RECORD_REFUND", context, {
                     "chargeId": charge_id, "movementId": str(movement_id),
-                    "amountMinor": details["amountMinor"], "state": "POSTED",
+                    "amountMinor": details["amountMinor"], "state": RefundStatus.POSTED,
                 })
                 return charge_view(
                     charge, money, now, pending=settlement.pending_timely_proof(conn, charge), admin=True,
@@ -121,11 +124,11 @@ class RefundService:
 
     @LogUtil.operation("refunds.reconcile_refund_intent")
     def reconcile_refund_intent(self, actor, intent_id, body: dict, context: CapacityCommand) -> dict:
-        actor_id = require_role(actor, "ADMIN")
+        actor_id = require_role(actor, Role.ADMIN)
         intent_id = uuid(intent_id)
         expected = positive_integer(body.get("expectedChargeVersion"), "the charge version")
         outcome = body.get("outcome")
-        if outcome not in ("PAYOUT_UNCERTAIN", "CONFIRMED_NOT_PAID"):
+        if outcome not in (RefundReconciliation.PAYOUT_UNCERTAIN, RefundReconciliation.CONFIRMED_NOT_PAID):
             raise validation("Choose a valid payout outcome.")
         explanation = reason(body.get("reason"))
         with self.db.transaction() as conn:

@@ -3,8 +3,11 @@ import shutil
 import time
 from pathlib import Path
 
+from sweetcommerce.diagnostics.constants import LoggingDefaults
 
-def prune(root: Path, current_run: str, *, now=None, max_age_days=7, max_runs=10, max_bytes=268_435_456):
+
+def prune(root: Path, current_run: str, *, now=None, max_age_days=LoggingDefaults.RETENTION_DAYS,
+          max_runs=LoggingDefaults.MAX_INACTIVE_RUNS, max_bytes=LoggingDefaults.TOTAL_BYTES_TARGET):
     now = time.time() if now is None else now
     root = root.resolve()
     candidates = []

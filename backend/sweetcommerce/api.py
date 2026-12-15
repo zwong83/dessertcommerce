@@ -1,5 +1,6 @@
 import hmac
 from contextlib import asynccontextmanager
+from http import HTTPStatus
 
 import psycopg
 from fastapi import FastAPI, Request
@@ -8,10 +9,12 @@ from psycopg_pool import PoolTimeout
 from starlette.exceptions import HTTPException
 from starlette.responses import JSONResponse
 
+from sweetcommerce.enums.problems import ProblemCode
 from .db import Database
 from .diagnostics.http import RequestDiagnostics
 from .problems import Problem, ResourceNotFound, ValidationProblem, unavailable
 from .runtime import Settings
+
 
 def _problem_response(request: Request, problem: Problem):
     request.state.diagnostic_error_code = problem.code
@@ -84,7 +87,7 @@ def create_app(settings: Settings | None = None, *, database=None, clock=None, d
             response = _problem_response(request, unavailable())
         except Exception as exc:
             request.state.diagnostic_error = exc
-            response = _problem_response(request, Problem("INTERNAL", 500, "Something went wrong."))
+            response = _problem_response(request, Problem(ProblemCode.INTERNAL, HTTPStatus.INTERNAL_SERVER_ERROR, "Something went wrong."))
         if response.headers.get("Cache-Control") != "private, no-store":
             response.headers["Cache-Control"] = "no-store"
         response.headers["X-Request-Id"] = request.state.request_id

@@ -5,9 +5,11 @@ from hmac import compare_digest
 from secrets import randbelow, token_bytes
 from typing import TypedDict
 from uuid import uuid4
+from http import HTTPStatus
 
 from psycopg.errors import UniqueViolation
 
+from sweetcommerce.enums.problems import ProblemCode
 from sweetcommerce.log import LogUtil
 from ..clock import utc_now
 from ..db import Database, iso
@@ -76,7 +78,7 @@ def _unauthenticated():
 
 
 def _merchant_registration_conflict():
-    return Problem("REGISTRATION_CONFLICT", 409, "Merchant credentials already exist. Log in with your username and password.")
+    return Problem(ProblemCode.REGISTRATION_CONFLICT, HTTPStatus.CONFLICT, "Merchant credentials already exist. Log in with your username and password.")
 
 
 class IdentityService:
@@ -115,7 +117,7 @@ class IdentityService:
             expiry = created + OTP_TTL
             counts = store.send_counts(conn, fingerprint, role, created - OTP_WINDOW)
             if counts["destination_count"] >= OTP_SENDS or counts["global_count"] >= self._global_send_limit:
-                raise Problem("RATE_LIMITED", 429, "Try again later.", 900)
+                raise Problem(ProblemCode.RATE_LIMITED, HTTPStatus.TOO_MANY_REQUESTS, "Try again later.", 900)
 
             enrollment = store.lock_admin(conn) if role == Role.ADMIN else None
             contact = _enrolled_contact(enrollment, normalized) if role == Role.ADMIN else normalized
@@ -147,7 +149,7 @@ class IdentityService:
         with self._db.transaction() as conn:
             session = self._verify(conn, role, challenge_id, code, token, purpose, registration)
         if session is None:
-            raise Problem("OTP_INVALID", 422, "The code could not be verified. Request a new code and try again.")
+            raise Problem(ProblemCode.OTP_INVALID, HTTPStatus.UNPROCESSABLE_ENTITY, "The code could not be verified. Request a new code and try again.")
         return token, session
 
     def _verify(self, conn, role, challenge_id, code, token, purpose, registration):
@@ -177,7 +179,7 @@ class IdentityService:
             if registration is not None and (
                 account_id is None or not store.insert_customer_profile(conn, account_id, registration, hash_password(registration.password))
             ):
-                raise Problem("REGISTRATION_CONFLICT", 409, "This phone or username is already registered. Try logging in or choose another username.")
+                raise Problem(ProblemCode.REGISTRATION_CONFLICT, HTTPStatus.CONFLICT, "This phone or username is already registered. Try logging in or choose another username.")
         if account_id is None:
             return None
 
@@ -205,7 +207,7 @@ class IdentityService:
         bucket = datetime.fromtimestamp(int(now.timestamp()) // seconds * seconds, UTC)
         counts = store.password_counts(conn, operation, bucket, fingerprint)
         if counts["for_username"] >= PASSWORD_ATTEMPTS or counts["total"] >= PASSWORD_GLOBAL_ATTEMPTS:
-            raise Problem("RATE_LIMITED", 429, "Try again later.", int((bucket + PASSWORD_WINDOW - now).total_seconds()) + 1)
+            raise Problem(ProblemCode.RATE_LIMITED, HTTPStatus.TOO_MANY_REQUESTS, "Try again later.", int((bucket + PASSWORD_WINDOW - now).total_seconds()) + 1)
         store.record_password_attempt(conn, operation, bucket, fingerprint)
 
     @LogUtil.operation("identity.password_sign_up")
@@ -217,7 +219,7 @@ class IdentityService:
         with self._db.transaction() as conn:
             account_id = store.create_password_customer(conn)
             if not store.insert_customer_profile(conn, account_id, registration, password_hash, contact_phone=contact_phone):
-                raise Problem("REGISTRATION_CONFLICT", 409, "This username is already registered. Choose another username or log in.")
+                raise Problem(ProblemCode.REGISTRATION_CONFLICT, HTTPStatus.CONFLICT, "This username is already registered. Choose another username or log in.")
             session = self._open_session(conn, account_id, Role.CUSTOMER, token, self._now(), PasswordAction.SIGN_UP, str(uuid4()))
         return token, session
 
@@ -227,13 +229,13 @@ class IdentityService:
             self._reserve_password_attempt(conn, PasswordAction.SIGN_IN, username)
             account = store.find_password_customer(conn, username)
         if not password_matches(password, account["password_hash"] if account else None):
-            raise Problem("CREDENTIALS_INVALID", 401, "The username or password is incorrect.")
+            raise Problem(ProblemCode.CREDENTIALS_INVALID, HTTPStatus.UNAUTHORIZED, "The username or password is incorrect.")
 
         token = store.base64url(token_bytes(32))
         with self._db.transaction() as conn:
             credentials = store.lock_customer_credentials(conn, account["id"])
             if not credentials or credentials["password_hash"] != account["password_hash"] or credentials["username"] != username:
-                raise Problem("CREDENTIALS_INVALID", 401, "The username or password is incorrect.")
+                raise Problem(ProblemCode.CREDENTIALS_INVALID, HTTPStatus.UNAUTHORIZED, "The username or password is incorrect.")
             session = self._open_session(conn, account["id"], Role.CUSTOMER, token, self._now(), PasswordAction.SIGN_IN, str(uuid4()))
         return token, session
 
@@ -243,13 +245,13 @@ class IdentityService:
             self._reserve_password_attempt(conn, PasswordAction.MERCHANT_SIGN_IN, username)
             account = store.find_password_merchant(conn, username)
         if not password_matches(password, account["password_hash"] if account else None):
-            raise Problem("CREDENTIALS_INVALID", 401, "The username or password is incorrect.")
+            raise Problem(ProblemCode.CREDENTIALS_INVALID, HTTPStatus.UNAUTHORIZED, "The username or password is incorrect.")
 
         token = store.base64url(token_bytes(32))
         with self._db.transaction() as conn:
             enrollment = store.lock_admin(conn)
             if not enrollment or (enrollment["id"], enrollment["credential_epoch"]) != (account["id"], account["credential_epoch"]):
-                raise Problem("CREDENTIALS_INVALID", 401, "The username or password is incorrect.")
+                raise Problem(ProblemCode.CREDENTIALS_INVALID, HTTPStatus.UNAUTHORIZED, "The username or password is incorrect.")
             session = self._open_session(conn, account["id"], Role.ADMIN, token, self._now(), PasswordAction.MERCHANT_SIGN_IN, str(uuid4()))
         return token, session
 
@@ -301,13 +303,13 @@ class IdentityService:
                     if username is None:
                         raise AccessDenied("This account does not have a username to change.")
                     if changed_at is not None and now < changed_at + USERNAME_CHANGE_INTERVAL:
-                        raise Problem("USERNAME_CHANGE_LOCKED", 409, "You can change your username once every 60 days.")
+                        raise Problem(ProblemCode.USERNAME_CHANGE_LOCKED, HTTPStatus.CONFLICT, "You can change your username once every 60 days.")
                     username, changed_at = edit.username, now
                 store.update_customer_profile(conn, session.account_id, edit, username, changed_at)
                 store.audit_sign_in(conn, session.account_id, "PROFILE_UPDATED", now, request_id)
                 return self._profile(store.read_customer_profile(conn, session.account_id), now)
         except UniqueViolation:
-            raise Problem("USERNAME_UNAVAILABLE", 409, "This username is already taken.") from None
+            raise Problem(ProblemCode.USERNAME_UNAVAILABLE, HTTPStatus.CONFLICT, "This username is already taken.") from None
 
     def customer_avatar(self, session: Session) -> bytes | None:
         with self._db.connection() as conn:
@@ -321,11 +323,11 @@ class IdentityService:
         if stored_hash is None:
             raise AccessDenied("This account does not have a password to change.")
         if not password_matches(current, stored_hash):
-            raise Problem("CURRENT_PASSWORD_INCORRECT", 422, "Your current password is incorrect.")
+            raise Problem(ProblemCode.CURRENT_PASSWORD_INCORRECT, HTTPStatus.UNPROCESSABLE_ENTITY, "Your current password is incorrect.")
         new_hash = hash_password(new)
         with self._db.transaction() as conn:
             if not store.update_customer_password(conn, session.account_id, stored_hash, new_hash):
-                raise Problem("PASSWORD_CHANGED", 409, "Your password changed. Try again with your current password.")
+                raise Problem(ProblemCode.PASSWORD_CHANGED, HTTPStatus.CONFLICT, "Your password changed. Try again with your current password.")
             now = self._now()
             if store.find_session(conn, token, now) is None:
                 raise _unauthenticated()

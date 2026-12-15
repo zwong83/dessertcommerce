@@ -1,9 +1,12 @@
 import hashlib
 from datetime import datetime
 from uuid import uuid4
+from http import HTTPStatus
 
 from psycopg.types.json import Jsonb
 
+from sweetcommerce.enums.order import OrderStatus
+from sweetcommerce.enums.problems import ProblemCode
 from ..capacity.infrastructure import json_bytes
 from ..db import iso, one, rows
 from ..problems import Problem, ResourceNotFound
@@ -11,7 +14,7 @@ from ..work.queue import milestone
 
 
 def stale_review() -> Problem:
-    return Problem("REVIEW_STALE", 409, "Review the current checkout before submitting.")
+    return Problem(ProblemCode.REVIEW_STALE, HTTPStatus.CONFLICT, "Review the current checkout before submitting.")
 
 
 def missing() -> Problem:
@@ -170,7 +173,7 @@ def record_submission(conn, review_id: str, actor_id: str, order_id: str, status
                       created_at: str, request_id: str) -> None:
     milestone(conn, order_id, "STANDARD_ORDER_SUBMITTED", 1, created_at)
     milestone(conn, order_id, "MERCHANT_ORDER_INTAKE", 1, created_at, recipient="MERCHANT")
-    if status == "PENDING_PROOF":
+    if status == OrderStatus.PENDING_PROOF:
         milestone(conn, order_id, "STANDARD_AWAITING_PAYMENT", 1, created_at)
     conn.execute(
         "UPDATE checkout_review SET status = 'SUBMITTED', consumed_at = %s, updated_at = %s WHERE id = %s",

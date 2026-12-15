@@ -1,21 +1,9 @@
 from datetime import datetime, timedelta
-from enum import StrEnum
 
+from sweetcommerce.enums.settlement import ChargeState
 from ..clock import iso
 from ..order.domain import OrderStatus
 from ..problems import InvalidTransition, Problem
-
-
-class ChargeState(StrEnum):
-    OPEN = "OPEN"
-    PROOF_REVIEW = "PROOF_REVIEW"
-    PAID = "PAID"
-    DISPUTED = "DISPUTED"
-    EXPIRED = "EXPIRED"
-    CANCELLED = "CANCELLED"
-    PARTIALLY_REFUNDED = "PARTIALLY_REFUNDED"
-    REFUNDED = "REFUNDED"
-
 
 ACTIVE_ORDER = frozenset((OrderStatus.PENDING_PROOF, OrderStatus.PAYMENT_REVIEW, OrderStatus.EXCEPTION))
 ACTIVE_CHARGE = frozenset((ChargeState.OPEN, ChargeState.PROOF_REVIEW, ChargeState.DISPUTED))

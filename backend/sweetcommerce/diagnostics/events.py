@@ -14,6 +14,7 @@ from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from uuid import UUID, uuid4
 
+from sweetcommerce.diagnostics.constants import LoggingDefaults
 from .tracing import context_fields, current_ids
 from .levels import LogLevel
 
@@ -77,7 +78,8 @@ class SafeRotatingHandler(RotatingFileHandler):
 
 
 class EventWriter:
-    def __init__(self, service, root, run_id, *, max_bytes=5_242_880, backups=3, capacity=2048, level=LogLevel.INFO):
+    def __init__(self, service, root, run_id, *, max_bytes=LoggingDefaults.MAX_FILE_BYTES, backups=LoggingDefaults.BACKUPS,
+                 capacity=LoggingDefaults.QUEUE_CAPACITY, level=LogLevel.INFO):
         self.service = service
         self.run_id = run_id
         self.level = LogLevel.parse(level).severity

@@ -1,17 +1,18 @@
 from fastapi import APIRouter, Request
 from starlette.concurrency import run_in_threadpool
 
+from sweetcommerce.enums.identity import Role
 from ..capacity.infrastructure import CapacityCommand
-from ..http import field_uuid, read_object, require_session
 from .application import RefundService
 from .domain import POST_FIELDS, RECONCILE_FIELDS, RESERVE_FIELDS
+from ..http import field_uuid, read_object, require_session
 
 
 def router(service: RefundService, identity, origin: str) -> APIRouter:
     routes = APIRouter()
 
     async def run(request, handler, target_id, fields):
-        actor = await run_in_threadpool(require_session, request, identity, origin, "ADMIN", write=True)
+        actor = await run_in_threadpool(require_session, request, identity, origin, Role.ADMIN, write=True)
         context = CapacityCommand(
             field_uuid(request.headers.get("idempotency-key"), "the request key"),
             request.state.request_id,

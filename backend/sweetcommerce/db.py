@@ -7,6 +7,7 @@ from psycopg.pq import TransactionStatus
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
 
+from sweetcommerce.diagnostics.constants import LoggingDefaults
 from .clock import iso as iso
 from sweetcommerce.log import LogUtil, LogLevel
 
@@ -44,8 +45,8 @@ class Database:
                     acquired = True
                     if LogUtil.current_ids():
                         duration = round((perf_counter() - started) * 1000, 2)
-                        LogUtil.log("database.connection.slow" if duration >= 1000 else "database.connection.acquired",
-                             "Database connection acquired.", level=LogLevel.WARNING if duration >= 1000 else LogLevel.DEBUG,
+                        LogUtil.log("database.connection.slow" if duration >= LoggingDefaults.SLOW_DATABASE_MS else "database.connection.acquired",
+                             "Database connection acquired.", level=LogLevel.WARNING if duration >= LoggingDefaults.SLOW_DATABASE_MS else LogLevel.DEBUG,
                              duration_ms=duration)
                     yield connection
             except Exception as error:
@@ -73,8 +74,8 @@ class Database:
                 raise
             if LogUtil.current_ids():
                 duration = round((perf_counter() - started) * 1000, 2)
-                LogUtil.log("database.transaction.slow" if duration >= 1000 else "database.transaction.committed",
-                     "Database transaction committed.", level=LogLevel.WARNING if duration >= 1000 else LogLevel.DEBUG,
+                LogUtil.log("database.transaction.slow" if duration >= LoggingDefaults.SLOW_DATABASE_MS else "database.transaction.committed",
+                     "Database transaction committed.", level=LogLevel.WARNING if duration >= LoggingDefaults.SLOW_DATABASE_MS else LogLevel.DEBUG,
                      duration_ms=duration)
 
 

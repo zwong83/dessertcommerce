@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Request
 from starlette.concurrency import run_in_threadpool
 
+from sweetcommerce.enums.identity import Role
 from ..capacity.infrastructure import CapacityCommand
 from ..http import field_uuid, read_object, require_session
 
@@ -14,14 +15,14 @@ def router(service, identity, origin):
     routes = APIRouter()
 
     def write_session(request):
-        return require_session(request, identity, origin, "ADMIN", write=True)
+        return require_session(request, identity, origin, Role.ADMIN, write=True)
 
     def context(request):
         return CapacityCommand(field_uuid(request.headers.get("idempotency-key"), "the request key"), request.state.request_id)
 
     @routes.get("/admin/charges/{charge_id}")
     def charge(request: Request, charge_id: str):
-        actor = require_session(request, identity, origin, "ADMIN")
+        actor = require_session(request, identity, origin, Role.ADMIN)
         return service.get_charge(actor, field_uuid(charge_id, "the charge"))
 
     @routes.post("/admin/charges/{charge_id}/receipts")

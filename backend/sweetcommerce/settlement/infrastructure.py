@@ -3,6 +3,9 @@ from uuid import uuid4
 
 from psycopg.types.json import Jsonb
 
+from sweetcommerce.enums.order import OrderStatus
+from sweetcommerce.enums.settlement import ChargeCategory, ChargeState
+from sweetcommerce.enums.work import WorkKind
 from ..capacity.order import bump_capacity_impact, release_capacity
 from ..clock import iso
 from ..db import one, rows
@@ -79,7 +82,7 @@ def pending_timely_proof(conn, charge, *, proof_id=None, cutoff=None):
 
 def project_charge(conn, charge, now, *, qr_url=None, admin=False, event=None):
     cutoff = None
-    if charge.get("event_id") is not None and charge["category"] == "EVENT_BALANCE":
+    if charge.get("event_id") is not None and charge["category"] == ChargeCategory.EVENT_BALANCE:
         if event is None:
             event = one(conn, """SELECT effective_balance_due_at, effective_balance_grace_ends_at
                 FROM event_application WHERE id = %s""", (charge["event_id"],))
@@ -118,13 +121,13 @@ def update_order(conn, order, state, now):
 def expire_if_unprotected(conn, order, charge, now: datetime):
     due = charge["top_up_due_at"] or charge["due_at"]
     if (
-        charge["category"] == "STANDARD" and order["status"] in ACTIVE_ORDER and charge["state"] in ACTIVE_CHARGE
+        charge["category"] == ChargeCategory.STANDARD and order["status"] in ACTIVE_ORDER and charge["state"] in ACTIVE_CHARGE
         and due is not None and now >= due and not pending_timely_proof(conn, charge)
     ):
         release_capacity(conn, order["id"], order["service_date"])
         milestone(conn, order["id"], "STANDARD_EXPIRED", charge["id"], now)
-        update_order(conn, order, "EXPIRED", now)
-        return update_charge(conn, charge["id"], "EXPIRED")
+        update_order(conn, order, OrderStatus.EXPIRED, now)
+        return update_charge(conn, charge["id"], ChargeState.EXPIRED)
     return charge
 
 
@@ -143,9 +146,9 @@ def issue_top_up(conn, order, charge, outstanding, now, customer_reason):
             state = 'DISPUTED', version = version + 1 WHERE id = %s RETURNING *
     """, (issued_at, due, outstanding, charge["id"]))
     resource = order["id"]
-    enqueue_work(conn, f"STANDARD_TOP_UP_EXPIRY:{resource}:1", "STANDARD_TOP_UP_EXPIRY", resource, due, issued_at,
+    enqueue_work(conn, f"STANDARD_TOP_UP_EXPIRY:{resource}:1", WorkKind.STANDARD_TOP_UP_EXPIRY, resource, due, issued_at,
                  {"deadline": due.isoformat(), "chargeId": str(charge["id"])})
-    enqueue_work(conn, f"STANDARD_TOP_UP_NOTICE:{resource}:1", "NOTICE", resource, issued_at, issued_at,
+    enqueue_work(conn, f"STANDARD_TOP_UP_NOTICE:{resource}:1", WorkKind.NOTICE, resource, issued_at, issued_at,
                  {"milestone": "STANDARD_TOP_UP", "chargeId": str(charge["id"]), "deadline": iso(due),
                   "outstandingMinor": outstanding, "customerMessage": customer_reason})
     return charge

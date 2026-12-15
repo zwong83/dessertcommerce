@@ -3,9 +3,10 @@ import re
 from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 
-from ..http import field_uuid, read_object, require_session, validation
+from sweetcommerce.enums.identity import Role
 from ..identity import IdentityService
 from .application import INVALID_QUANTITY, CartService
+from ..http import field_uuid, read_object, require_session, validation
 
 _VERSION = re.compile(r'"([1-9][0-9]{0,17})"')
 
@@ -15,11 +16,11 @@ def router(service: CartService, identity: IdentityService, origin: str) -> APIR
 
     @api.get("/cart")
     def get_cart(request: Request):
-        return service.get(require_session(request, identity, origin, "CUSTOMER"))
+        return service.get(require_session(request, identity, origin, Role.CUSTOMER))
 
     @api.put("/cart/items/{variant_id}")
     async def set_quantity(request: Request, variant_id: str):
-        principal = await run_in_threadpool(require_session, request, identity, origin, "CUSTOMER", write=True)
+        principal = await run_in_threadpool(require_session, request, identity, origin, Role.CUSTOMER, write=True)
         body = await read_object(request, ["quantity"])
         quantity = body.get("quantity")
         if type(quantity) not in (int, float):

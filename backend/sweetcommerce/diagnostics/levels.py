@@ -1,14 +1,15 @@
 """One definition of the supported log levels and their standard severities."""
 import logging
-from enum import StrEnum
+
+from sweetcommerce.enums.base import DescribedStrEnum
 
 
-class LogLevel(StrEnum):
-    DEBUG = "DEBUG"
-    INFO = "INFO"
-    WARNING = "WARNING"
-    ERROR = "ERROR"
-    CRITICAL = "CRITICAL"
+class LogLevel(DescribedStrEnum):
+    DEBUG = ("DEBUG", "Detailed diagnostic information")
+    INFO = ("INFO", "Routine operational information")
+    WARNING = ("WARNING", "Potential problem requiring attention")
+    ERROR = ("ERROR", "An operation failed")
+    CRITICAL = ("CRITICAL", "A critical service failure")
 
     @property
     def severity(self) -> int:

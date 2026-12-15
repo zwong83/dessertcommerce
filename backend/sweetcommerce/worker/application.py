@@ -3,6 +3,7 @@ from time import perf_counter
 from opentelemetry.context import Context
 from opentelemetry.trace import SpanKind, Status, StatusCode
 
+from sweetcommerce.enums.work import WorkKind, WorkState
 from ..capacity.order import release_capacity
 from ..db import Database
 from sweetcommerce.log import LogUtil, LogLevel
@@ -21,31 +22,31 @@ def apply_expiry(db: Database, claim: Claim) -> str:
         if work is None:
             return "stale-lease"
 
-        if work["kind"] in ("EVENT_QUOTE_EXPIRY", "EVENT_BALANCE_DUE"):
+        if work["kind"] in (WorkKind.EVENT_QUOTE_EXPIRY, WorkKind.EVENT_BALANCE_DUE):
             from ..eventsettlement.worker import apply_event_work
             return apply_event_work(conn, claim, work)
 
         expected = expected_deadline(work)
         if expected is None:
-            store.settle_work(conn, claim, "DEAD", "INVALID_EXPIRY_PAYLOAD")
+            store.settle_work(conn, claim, WorkState.DEAD, "INVALID_EXPIRY_PAYLOAD")
             return "invalid"
 
         order, charge = store.lock_order_and_charge(conn, work["resource_id"])
         deadline = active_deadline(work, order, charge, expected)
         if deadline is None:
-            store.settle_work(conn, claim, "SUCCEEDED")
+            store.settle_work(conn, claim, WorkState.SUCCEEDED)
             return "obsolete"
 
         if not store.deadline_reached(conn, deadline):
             store.defer_work(conn, claim, deadline)
             return "deferred"
         if store.timely_review_exists(conn, charge["id"], deadline, review_window_start(work, charge)):
-            store.settle_work(conn, claim, "SUCCEEDED")
+            store.settle_work(conn, claim, WorkState.SUCCEEDED)
             return "preserved"
 
         released = release_capacity(conn, order["id"], order["date"])
         store.record_expiry(conn, claim, order, charge, released)
-        store.settle_work(conn, claim, "SUCCEEDED")
+        store.settle_work(conn, claim, WorkState.SUCCEEDED)
         return "expired"
 
 

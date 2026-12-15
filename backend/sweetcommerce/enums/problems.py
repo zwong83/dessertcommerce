@@ -1,0 +1,32 @@
+"""Stable domain values shared by backend rules and adapters."""
+from sweetcommerce.enums.base import DescribedStrEnum
+
+
+class ProblemCode(DescribedStrEnum):
+    CAPACITY_UNAVAILABLE = ("CAPACITY_UNAVAILABLE", "Requested capacity is unavailable")
+    CREDENTIALS_INVALID = ("CREDENTIALS_INVALID", "Sign-in credentials are invalid")
+    CURRENT_PASSWORD_INCORRECT = ("CURRENT_PASSWORD_INCORRECT", "Current password is incorrect")
+    DEPENDENCY_UNAVAILABLE = ("DEPENDENCY_UNAVAILABLE", "A required service is unavailable")
+    DEPOSIT_DISPOSITION_REQUIRED = ("DEPOSIT_DISPOSITION_REQUIRED", "Deposit handling must be resolved")
+    FEE_CHANGED = ("FEE_CHANGED", "Delivery fee has changed")
+    FORBIDDEN = ("FORBIDDEN", "Action is not permitted")
+    IDEMPOTENCY_CONFLICT = ("IDEMPOTENCY_CONFLICT", "Request key was reused for different input")
+    INTERNAL = ("INTERNAL", "Unexpected internal error")
+    INVALID_TRANSITION = ("INVALID_TRANSITION", "Action is unavailable in the current state")
+    NOT_FOUND = ("NOT_FOUND", "Requested resource was not found")
+    ORIGIN_DENIED = ("ORIGIN_DENIED", "Request origin is not permitted")
+    OTP_INVALID = ("OTP_INVALID", "Verification code is invalid or expired")
+    PASSWORD_CHANGED = ("PASSWORD_CHANGED", "Password changed during the operation")
+    PAYLOAD_TOO_LARGE = ("PAYLOAD_TOO_LARGE", "Submitted content exceeds the size limit")
+    QUOTE_EXPIRED = ("QUOTE_EXPIRED", "Quote has expired")
+    RATE_LIMITED = ("RATE_LIMITED", "Request rate limit exceeded")
+    REFUND_LIMIT_EXCEEDED = ("REFUND_LIMIT_EXCEEDED", "Refund exceeds the available amount")
+    REGISTRATION_CONFLICT = ("REGISTRATION_CONFLICT", "Registration conflicts with an existing account")
+    REVIEW_STALE = ("REVIEW_STALE", "Checkout review is no longer current")
+    TERMS_CHANGED = ("TERMS_CHANGED", "Terms have changed")
+    UNAUTHENTICATED = ("UNAUTHENTICATED", "Authentication is required")
+    UNSUPPORTED_MEDIA = ("UNSUPPORTED_MEDIA", "Submitted media type is unsupported")
+    USERNAME_CHANGE_LOCKED = ("USERNAME_CHANGE_LOCKED", "Username change waiting period has not elapsed")
+    USERNAME_UNAVAILABLE = ("USERNAME_UNAVAILABLE", "Username is unavailable")
+    VALIDATION = ("VALIDATION", "Submitted information is invalid")
+    VERSION_CONFLICT = ("VERSION_CONFLICT", "Resource changed since it was last read")

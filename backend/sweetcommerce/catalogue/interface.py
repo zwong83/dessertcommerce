@@ -1,13 +1,15 @@
 """The versioned catalogue HTTP routes."""
 
 import re
+from http import HTTPStatus
 
 from fastapi import APIRouter, Request, Response
 from fastapi.concurrency import run_in_threadpool
 
+from sweetcommerce.enums.identity import Role
+from sweetcommerce.enums.problems import ProblemCode
 from sweetcommerce.http import field_uuid, read_object, require_session
 from sweetcommerce.problems import Problem, validation
-
 from .application import CatalogueService
 from .domain import MAX_PHOTO_BYTES, MAX_SAFE_INTEGER, TRANSITIONS, WHITESPACE, CatalogueCommand
 
@@ -44,11 +46,11 @@ def _version(request: Request) -> int:
 async def _image_bytes(request: Request) -> bytes:
     media = request.headers.get("content-type", "").split(";")[0].strip().lower()
     if media != "application/octet-stream":
-        raise Problem("UNSUPPORTED_MEDIA", 415, "Upload the photo as binary data.")
+        raise Problem(ProblemCode.UNSUPPORTED_MEDIA, HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "Upload the photo as binary data.")
     data = bytearray()
     async for chunk in request.stream():
         if len(data) + len(chunk) > MAX_PHOTO_BYTES:
-            raise Problem("PAYLOAD_TOO_LARGE", 413, "Photo must be at most 5 MiB.")
+            raise Problem(ProblemCode.PAYLOAD_TOO_LARGE, HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "Photo must be at most 5 MiB.")
         data.extend(chunk)
     if not data and request.headers.get("content-length") == "0":
         raise validation("Choose a photo.")
@@ -64,7 +66,7 @@ def router(service: CatalogueService, identity, origin: str) -> APIRouter:
 
     @api.get("/catalog")
     def list_catalog(request: Request):
-        actor = require_session(request, identity, origin, "CUSTOMER")
+        actor = require_session(request, identity, origin, Role.CUSTOMER)
         query = dict(reversed(request.query_params.multi_items()))
         return service.list_catalog(
             actor, limit=_query_limit(query.get("limit")), cursor=query.get("cursor"), category=query.get("category"),
@@ -72,17 +74,17 @@ def router(service: CatalogueService, identity, origin: str) -> APIRouter:
 
     @api.get("/catalog/products/{product_id}")
     def listed_product(request: Request, product_id: str):
-        actor = require_session(request, identity, origin, "CUSTOMER")
+        actor = require_session(request, identity, origin, Role.CUSTOMER)
         return service.get_listed_product(actor, product_id)
 
     @api.get("/catalog/media/{media_id}")
     def listed_photo(request: Request, media_id: str):
-        actor = require_session(request, identity, origin, "CUSTOMER")
+        actor = require_session(request, identity, origin, Role.CUSTOMER)
         return _photo_response(service.get_listed_product_photo(actor, media_id))
 
     @api.get("/admin/products")
     def list_merchant_products(request: Request):
-        actor = require_session(request, identity, origin, "ADMIN")
+        actor = require_session(request, identity, origin, Role.ADMIN)
         query = dict(reversed(request.query_params.multi_items()))
         status = query.get("status")
         if status is not None and status not in TRANSITIONS:
@@ -91,32 +93,32 @@ def router(service: CatalogueService, identity, origin: str) -> APIRouter:
 
     @api.get("/admin/products/{product_id}")
     def merchant_product(request: Request, product_id: str):
-        actor = require_session(request, identity, origin, "ADMIN")
+        actor = require_session(request, identity, origin, Role.ADMIN)
         return service.get_merchant_product(actor, product_id)
 
     @api.get("/admin/products/{product_id}/media/{media_id}")
     def merchant_photo(request: Request, product_id: str, media_id: str):
-        actor = require_session(request, identity, origin, "ADMIN")
+        actor = require_session(request, identity, origin, Role.ADMIN)
         return _photo_response(service.get_merchant_product_photo(actor, product_id, media_id))
 
-    @api.post("/admin/products", status_code=201)
+    @api.post("/admin/products", status_code=HTTPStatus.CREATED)
     async def create_product(request: Request):
-        actor = await run_in_threadpool(require_session, request, identity, origin, "ADMIN", write=True)
+        actor = await run_in_threadpool(require_session, request, identity, origin, Role.ADMIN, write=True)
         command = _command(request)
         body = await read_object(request, ["name", "category"])
         return await run_in_threadpool(service.create_product, actor, body, command)
 
     @api.put("/admin/products/{product_id}")
     async def update_product(request: Request, product_id: str):
-        actor = await run_in_threadpool(require_session, request, identity, origin, "ADMIN", write=True)
+        actor = await run_in_threadpool(require_session, request, identity, origin, Role.ADMIN, write=True)
         command = _command(request)
         version = _version(request)
         body = await read_object(request, ["name", "status", "variants", "imageRefs", "category", "unitMinor", "prepMinutes", "description", "cateringMinQuantity", "cateringEnabled"], 96_000)
         return await run_in_threadpool(service.update_product, actor, product_id, version, body, command)
 
-    @api.post("/admin/products/{product_id}/media", status_code=201)
+    @api.post("/admin/products/{product_id}/media", status_code=HTTPStatus.CREATED)
     async def upload_photo(request: Request, product_id: str):
-        actor = await run_in_threadpool(require_session, request, identity, origin, "ADMIN", write=True)
+        actor = await run_in_threadpool(require_session, request, identity, origin, Role.ADMIN, write=True)
         command = _command(request)
         data = await _image_bytes(request)
         declared_type = request.headers.get("x-file-media-type", "")

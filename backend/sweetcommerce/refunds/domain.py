@@ -1,15 +1,20 @@
 import re
 from datetime import UTC, datetime
+from http import HTTPStatus
 
+from sweetcommerce.constants import IntegerLimits
+from sweetcommerce.enums.problems import ProblemCode
+from sweetcommerce.enums.refunds import RefundReconciliation, RefundStatus
+from sweetcommerce.enums.settlement import ChargeCategory
 from ..problems import InvalidTransition, Problem, VersionConflict, validation
 from ..settlement.domain import ACTIVE_CHARGE, ACTIVE_ORDER
 from ..values import field_string
 
-ACTIVE_INTENTS = ("RESERVED", "UNCERTAIN")
+ACTIVE_INTENTS = (RefundStatus.RESERVED, RefundStatus.UNCERTAIN)
 RESERVE_FIELDS = ("receiptId", "amountMinor", "expectedVersion", "reason")
 POST_FIELDS = ("refundIntentId", "amountMinor", "expectedVersion", "externalReference", "refundedAt", "reason")
 RECONCILE_FIELDS = ("outcome", "expectedChargeVersion", "reason")
-_MAX_INTEGER = 9_007_199_254_740_991
+_MAX_INTEGER = IntegerLimits.MAX_SAFE_INTEGER
 _TEXT = re.compile(r"\A[^\x00\ud800-\udfff]+\Z")
 _INSTANT = re.compile(
     r"[0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]"
@@ -47,13 +52,13 @@ def check_version(charge, expected: int) -> None:
 
 
 def refund_limit() -> Problem:
-    return Problem("REFUND_LIMIT_EXCEEDED", 409, "The refund exceeds the available amount for this receipt.")
+    return Problem(ProblemCode.REFUND_LIMIT_EXCEEDED, HTTPStatus.CONFLICT, "The refund exceeds the available amount for this receipt.")
 
 
 def charge_state_after_payout(parent, charge, money) -> str:
     if charge["state"] in ACTIVE_CHARGE:
         # A partial payout can coexist with an open proof or expiry workflow.
-        if charge["category"] == "STANDARD":
+        if charge["category"] == ChargeCategory.STANDARD:
             if parent["status"] in ACTIVE_ORDER:
                 return charge["state"]
         elif not charge.get("event_id") or parent["status"] not in ("COMPLETED", "EXPIRED", "CANCELLED", "DECLINED"):
@@ -62,8 +67,8 @@ def charge_state_after_payout(parent, charge, money) -> str:
 
 
 def next_intent_state(intent, outcome: str) -> str:
-    if outcome == "PAYOUT_UNCERTAIN" and intent["status"] == "RESERVED":
-        return "UNCERTAIN"
-    if outcome == "CONFIRMED_NOT_PAID" and intent["status"] in ACTIVE_INTENTS:
-        return "VOIDED"
+    if outcome == RefundReconciliation.PAYOUT_UNCERTAIN and intent["status"] == RefundStatus.RESERVED:
+        return RefundStatus.UNCERTAIN
+    if outcome == RefundReconciliation.CONFIRMED_NOT_PAID and intent["status"] in ACTIVE_INTENTS:
+        return RefundStatus.VOIDED
     raise InvalidTransition("This refund intent cannot be reconciled in its current state.")

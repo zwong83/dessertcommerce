@@ -1,6 +1,9 @@
 from collections.abc import Callable
 from datetime import datetime
+from http import HTTPStatus
 
+from sweetcommerce.enums.identity import Role
+from sweetcommerce.enums.problems import ProblemCode
 from sweetcommerce.log import LogUtil
 from ..clock import utc_now
 from ..db import Database
@@ -13,7 +16,7 @@ INVALID_QUANTITY = "Enter a quantity from 0 to 999."
 
 
 def _customer(principal: Session) -> str:
-    if principal.role != "CUSTOMER":
+    if principal.role != Role.CUSTOMER:
         raise AccessDenied("Use a customer account for the cart.")
     return principal.account_id
 
@@ -50,7 +53,7 @@ class CartService:
             receipt = store.find_receipt(conn, account_id, idempotency_key)
             if receipt is not None:
                 if receipt["request_digest"] != digest:
-                    raise Problem("IDEMPOTENCY_CONFLICT", 409, "Use a new request for a different cart edit.")
+                    raise Problem(ProblemCode.IDEMPOTENCY_CONFLICT, HTTPStatus.CONFLICT, "Use a new request for a different cart edit.")
                 LogUtil.mark_replay()
                 return receipt["result_reference"]
             if str(version) != expected_version:

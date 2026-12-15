@@ -3,8 +3,8 @@ import re
 from fastapi import APIRouter, Request
 from starlette.concurrency import run_in_threadpool
 
+from sweetcommerce.enums.identity import Role
 from sweetcommerce.http import field_string, field_uuid, read_object, require_session, validation
-
 from .application import CapacityService
 from .domain import FULFILMENT_MODES
 from .infrastructure import WEEKDAYS, CapacityCommand
@@ -62,19 +62,19 @@ def router(service: CapacityService, identity, origin: str) -> APIRouter:
 
     @routes.get("/admin/operating-policy")
     def get_operating_policy(request: Request):
-        actor = require_session(request, identity, origin, "ADMIN")
+        actor = require_session(request, identity, origin, Role.ADMIN)
         return service.get_operating_policy(actor)
 
     @routes.get("/admin/capacity-calendar")
     def get_capacity_calendar(request: Request):
-        actor = require_session(request, identity, origin, "ADMIN")
+        actor = require_session(request, identity, origin, Role.ADMIN)
         start = field_string(_query(request, "from"), "the start date", max_length=10)
         end = field_string(_query(request, "to"), "the end date", max_length=10)
         return service.get_capacity_calendar(actor, start, end)
 
     @routes.post("/availability")
     async def evaluate_availability(request: Request):
-        actor = await run_in_threadpool(require_session, request, identity, origin, "CUSTOMER", write=True)
+        actor = await run_in_threadpool(require_session, request, identity, origin, Role.CUSTOMER, write=True)
         body = await read_object(request, ("items", "requestedHandoffAt", "fulfilment"))
         fulfilment = body.get("fulfilment")
         if fulfilment not in FULFILMENT_MODES:
@@ -92,7 +92,7 @@ def router(service: CapacityService, identity, origin: str) -> APIRouter:
 
     @routes.put("/admin/operating-policy")
     async def update_operating_policy(request: Request):
-        actor = await run_in_threadpool(require_session, request, identity, origin, "ADMIN", write=True)
+        actor = await run_in_threadpool(require_session, request, identity, origin, Role.ADMIN, write=True)
         context = _command(request)
         body = await read_object(request, ("openWeekdays", "opensAt", "closesAt"))
         weekdays = body.get("openWeekdays")
@@ -109,7 +109,7 @@ def router(service: CapacityService, identity, origin: str) -> APIRouter:
 
     @routes.post("/admin/capacity/preview")
     async def preview_capacity(request: Request):
-        actor = await run_in_threadpool(require_session, request, identity, origin, "ADMIN", write=True)
+        actor = await run_in_threadpool(require_session, request, identity, origin, Role.ADMIN, write=True)
         context = _command(request)
         edit = await _read_edit(request, confirm=False)
         page = {}
@@ -127,7 +127,7 @@ def router(service: CapacityService, identity, origin: str) -> APIRouter:
 
     @routes.put("/admin/capacity")
     async def configure_capacity(request: Request):
-        actor = await run_in_threadpool(require_session, request, identity, origin, "ADMIN", write=True)
+        actor = await run_in_threadpool(require_session, request, identity, origin, Role.ADMIN, write=True)
         context = _command(request)
         edit = await _read_edit(request, confirm=True)
         return await run_in_threadpool(service.configure_capacity, actor, edit, context)

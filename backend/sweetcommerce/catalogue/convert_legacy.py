@@ -10,12 +10,14 @@ Previously published products require a separate capacity/cart migration review.
 import argparse
 from hashlib import sha256
 from uuid import uuid4
+from http import HTTPStatus
 
+from sweetcommerce.enums.catalogue import ProductStatus
+from sweetcommerce.enums.problems import ProblemCode
 from sweetcommerce.clock import utc_now
 from sweetcommerce.db import Database, one, rows
 from sweetcommerce.problems import Problem
 from sweetcommerce.runtime import Settings
-
 from . import infrastructure as store
 from .application import storage_unavailable
 from .domain import CatalogueCommand, identify_command
@@ -61,7 +63,7 @@ def _offering_name(source, variant):
 
 def _convert_source(conn, objects, product_id, actor_id, timestamp):
     state = store.product_state(conn, product_id, lock=True)
-    if state["status"] != "DRAFT":
+    if state["status"] != ProductStatus.DRAFT:
         return
     source = store.read_product(conn, product_id, False)
     offerings = [variant for variant in source["variants"] if variant["available"]] or source["variants"]
@@ -75,14 +77,14 @@ def _convert_source(conn, objects, product_id, actor_id, timestamp):
             "name": name, "flavour": "Standard", "available": variant["available"],
             "unitMinor": variant["unitMinor"], "prepMinutes": variant["prepMinutes"],
         }])
-        store.update_product(conn, new_id, name, source["category"], "DRAFT", source["description"], source["cateringMinQuantity"], source["cateringEnabled"])
+        store.update_product(conn, new_id, name, source["category"], ProductStatus.DRAFT, source["description"], source["cateringMinQuantity"], source["cateringEnabled"])
         _copy_gallery(conn, objects, source, new_id, timestamp)
         conn.execute("INSERT INTO catalogue_conversion (source_variant_id,product_id,converted_at) VALUES (%s,%s,%s)",
                      (variant["id"], new_id, timestamp))
     # Original product, variant ownership and photos remain intact for historical references.
-    store.update_product(conn, product_id, source["name"], source["category"], "ARCHIVED", source["description"], source["cateringMinQuantity"], source["cateringEnabled"])
+    store.update_product(conn, product_id, source["name"], source["category"], ProductStatus.ARCHIVED, source["description"], source["cateringMinQuantity"], source["cateringEnabled"])
     identity = identify_command(actor_id, "convertLegacyProduct", CatalogueCommand(str(uuid4()), "catalogue-conversion"), {"productId": product_id})
-    store.audit(conn, identity, product_id, {"previousStatus": "DRAFT", "status": "ARCHIVED", "productCount": len(offerings)}, timestamp)
+    store.audit(conn, identity, product_id, {"previousStatus": ProductStatus.DRAFT, "status": ProductStatus.ARCHIVED, "productCount": len(offerings)}, timestamp)
 
 
 def convert_legacy_products(db, objects):
@@ -91,10 +93,10 @@ def convert_legacy_products(db, objects):
         conn.execute("SELECT pg_advisory_xact_lock(hashtextextended('catalogue-legacy-conversion', 0))")
         actor = one(conn, "SELECT id FROM account WHERE role='ADMIN' AND status='ACTIVE'")
         if actor is None:
-            raise Problem("FORBIDDEN", 403, "An active merchant account is required for catalogue conversion.")
+            raise Problem(ProblemCode.FORBIDDEN, HTTPStatus.FORBIDDEN, "An active merchant account is required for catalogue conversion.")
         timestamp = utc_now()
         for candidate in _candidates(conn):
-            if candidate["status"] == "DRAFT":
+            if candidate["status"] == ProductStatus.DRAFT:
                 _convert_source(conn, objects, str(candidate["id"]), str(actor["id"]), timestamp)
         return rows(conn, 'SELECT source_variant_id::text AS "sourceVariantId", product_id::text AS "productId" FROM catalogue_conversion ORDER BY source_variant_id')
 
@@ -112,7 +114,7 @@ def main():
         with database.connection() as conn:
             candidates = _candidates(conn)
         for candidate in candidates:
-            action = "eligible draft" if candidate["status"] == "DRAFT" else "requires capacity/cart review"
+            action = "eligible draft" if candidate["status"] == ProductStatus.DRAFT else "requires capacity/cart review"
             print(f"{candidate['id']}: {candidate['name']} ({action})")
         if args.apply:
             converted = convert_legacy_products(database, settings.private_objects())

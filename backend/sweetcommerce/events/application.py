@@ -2,9 +2,15 @@ import base64
 import binascii
 import json
 from uuid import uuid4
+from http import HTTPStatus
 
 from psycopg.types.json import Jsonb
 
+from sweetcommerce.constants import PaginationLimits
+from sweetcommerce.enums.events import EventStatus
+from sweetcommerce.enums.identity import Role
+from sweetcommerce.enums.problems import ProblemCode
+from sweetcommerce.enums.settlement import ChargeCategory, ChargeState
 from sweetcommerce.log import LogUtil
 from ..capacity.domain import require_role, uuid
 from ..capacity.infrastructure import command
@@ -14,7 +20,6 @@ from ..refunds.infrastructure import create_full_refund_obligations
 from ..settlement import infrastructure as settlement
 from ..settlement.domain import ACTIVE_CHARGE
 from . import domain, infrastructure as store, projection
-
 
 _CANCELLATION_TERMS = "\n\nYou can cancel free of charge before sending any transfer, including after accepting this quote."
 
@@ -28,7 +33,7 @@ class EventService:
 
     @LogUtil.operation("catering.submit_event_request")
     def submit_event_request(self, actor, body, context):
-        actor_id = require_role(actor, "CUSTOMER")
+        actor_id = require_role(actor, Role.CUSTOMER)
         request = domain.intake(body)
         key = uuid(context.idempotency_key)
         with self.db.transaction() as conn:
@@ -38,7 +43,7 @@ class EventService:
                 if created:
                     event = store.get_event(conn, event_id, actor_id)
                     store.notice(conn, event, "EVENT_REQUEST_RECEIVED", now)
-                    store.notice(conn, event, "MERCHANT_EVENT_INTAKE", now, recipient_role="ADMIN")
+                    store.notice(conn, event, "MERCHANT_EVENT_INTAKE", now, recipient_role=Role.ADMIN)
                     store.record_audit(conn, actor_id, event_id, "SUBMIT_EVENT_REQUEST", context)
                 return {"eventId": str(event_id)}
 
@@ -47,9 +52,9 @@ class EventService:
             event = store.get_event(conn, result["eventId"], actor_id)
             return projection.event_view(conn, event, store.now_at(conn, self.clock), self.qr_url)
 
-    def list_own_events(self, actor, limit=25, cursor=None):
-        actor_id = require_role(actor, "CUSTOMER")
-        limit = domain.integer(limit, "the page size", 1, 100)
+    def list_own_events(self, actor, limit=PaginationLimits.DEFAULT, cursor=None):
+        actor_id = require_role(actor, Role.CUSTOMER)
+        limit = domain.integer(limit, "the page size", 1, PaginationLimits.MAXIMUM)
         position = _decode_cursor(cursor)
         with self.db.transaction() as conn:
             conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
@@ -65,14 +70,14 @@ class EventService:
         return self._read(actor, event_id, admin=True)
 
     def get_own_command_outcome(self, actor, operation, key):
-        actor_id = require_role(actor, "CUSTOMER")
+        actor_id = require_role(actor, Role.CUSTOMER)
         if operation not in ("submitEventRequest", "acceptEventQuote", "cancelEventRequest"):
             raise domain.missing()
         with self.db.connection() as conn:
             return store.command_outcome(conn, actor_id, operation, uuid(key))
 
     def _read(self, actor, event_id, *, admin):
-        actor_id = require_role(actor, "ADMIN" if admin else "CUSTOMER")
+        actor_id = require_role(actor, Role.ADMIN if admin else Role.CUSTOMER)
         with self.db.transaction() as conn:
             conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
             event = store.get_event(conn, uuid(event_id), None if admin else actor_id)
@@ -81,7 +86,7 @@ class EventService:
             )
 
     def _mutate(self, actor, event_id, body, expected, context, *, admin, operation, apply):
-        actor_id = require_role(actor, "ADMIN" if admin else "CUSTOMER")
+        actor_id = require_role(actor, Role.ADMIN if admin else Role.CUSTOMER)
         event_id = uuid(event_id)
         account_id = None if admin else actor_id
         intent = json.dumps([event_id, expected, body], sort_keys=True)
@@ -113,8 +118,8 @@ class EventService:
         details = domain.quote_details(body)
 
         def apply(conn, event, actor_id):
-            is_unaccepted_expiry = event["status"] == "EXPIRED" and not store.charges_for_event(conn, event["id"])
-            if event["status"] not in ("APPLIED", "QUOTED") and not is_unaccepted_expiry:
+            is_unaccepted_expiry = event["status"] == EventStatus.EXPIRED and not store.charges_for_event(conn, event["id"])
+            if event["status"] not in (EventStatus.APPLIED, EventStatus.QUOTED) and not is_unaccepted_expiry:
                 raise domain.transition("Only an unaccepted event request can receive a quote.")
             terms = self._terms()
             if details["termsVersion"] != terms["version"]:
@@ -136,7 +141,7 @@ class EventService:
             )
             quote_id = store.add_quote(conn, event, actor_id, previous, details, now, cutoff)
             store.bump_window_revisions(conn, store.resource_dates(*details["window"]))
-            event = store.update_event(conn, event["id"], now, status="QUOTED")
+            event = store.update_event(conn, event["id"], now, status=EventStatus.QUOTED)
             version = previous["version"] + 1 if previous else 1
             store.enqueue_quote_work(conn, event, quote_id, version, cutoff, now)
             store.notice(conn, event, "EVENT_QUOTE_ISSUED", now, revision=version, quoteId=str(quote_id))
@@ -156,8 +161,8 @@ class EventService:
                 raise domain.stale()
             now = store.now_at(conn, self.clock)
             if quote["status"] == "EXPIRED" or quote["status"] == "OFFERED" and now >= quote["deposit_due_at"]:
-                raise Problem("QUOTE_EXPIRED", 409, "The deposit window has closed. Ask the merchant for a new offer.")
-            if quote["status"] != "OFFERED" or event["status"] != "QUOTED":
+                raise Problem(ProblemCode.QUOTE_EXPIRED, HTTPStatus.CONFLICT, "The deposit window has closed. Ask the merchant for a new offer.")
+            if quote["status"] != "OFFERED" or event["status"] != EventStatus.QUOTED:
                 raise domain.transition()
             terms = self._terms()
             if (quote["terms_version"] != consent["termsVersion"] or quote["terms_version"] != terms["version"]
@@ -167,11 +172,11 @@ class EventService:
             if held is None or held["status"] != "HELD":
                 raise domain.transition("The quoted resource window is no longer available.")
             charge_id = store.add_charge(
-                conn, event["id"], "EVENT_DEPOSIT", quote["deposit_minor"], quote["deposit_due_at"], now,
+                conn, event["id"], ChargeCategory.EVENT_DEPOSIT, quote["deposit_minor"], quote["deposit_due_at"], now,
                 quote_id=quote["id"],
             )
             store.set_quote_status(conn, quote, "CUSTOMER_ACCEPTED")
-            store.update_event(conn, event["id"], now, status="AWAITING_DEPOSIT")
+            store.update_event(conn, event["id"], now, status=EventStatus.AWAITING_DEPOSIT)
             store.record_audit(conn, actor_id, event["id"], "ACCEPT_QUOTE", context, change={
                 "quoteId": str(quote["id"]), "quoteVersion": quote["version"], "chargeId": str(charge_id),
             })
@@ -224,7 +229,7 @@ class EventService:
         )
 
     def _plan(self, conn, event, action, proposed, reason, now):
-        if event["status"] not in ("APPLIED", "QUOTED"):
+        if event["status"] not in (EventStatus.APPLIED, EventStatus.QUOTED):
             raise domain.transition()
         if proposed and domain.instant(proposed["setupReadyAt"]) <= now:
             raise validation("Choose a future alternative schedule.")
@@ -233,7 +238,7 @@ class EventService:
             store.change_windows(conn, event["id"], "RELEASED")
             store.set_quote_status(conn, quote, "SUPERSEDED" if proposed else "CANCELLED")
         event = store.update_event(
-            conn, event["id"], now, status="APPLIED" if proposed else "DECLINED",
+            conn, event["id"], now, status=EventStatus.APPLIED if proposed else EventStatus.DECLINED,
             alternative_schedule=Jsonb(proposed) if proposed else None, disposition_reason=reason,
         )
         store.notice(conn, event, "EVENT_ALTERNATE_PROPOSED" if proposed else "EVENT_DECLINED", now)
@@ -249,9 +254,9 @@ class EventService:
             ):
                 raise domain.transition("Customer cancellation is available only before any payment is sent.")
         elif basis == "BALANCE_OVERDUE":
-            balance = next((item for item in charges if item["category"] == "EVENT_BALANCE"), None)
+            balance = next((item for item in charges if item["category"] == ChargeCategory.EVENT_BALANCE), None)
             cutoff = event["effective_balance_grace_ends_at"] or event["effective_balance_due_at"]
-            if (event["status"] not in ("BOOKED", "BALANCE_GRACE") or balance is None
+            if (event["status"] not in (EventStatus.BOOKED, EventStatus.BALANCE_GRACE) or balance is None
                     or balance["state"] not in ACTIVE_CHARGE or cutoff is None or now <= cutoff
                     or store.payment_evidence(conn, [balance["id"]], any_proof=False)):
                 raise domain.transition("Balance cancellation requires an elapsed cutoff and resolved payment review.")
@@ -265,9 +270,9 @@ class EventService:
             store.set_quote_status(conn, quote, "CANCELLED")
         for charge in charges:
             if charge["state"] in ACTIVE_CHARGE:
-                settlement.update_charge(conn, charge["id"], "CANCELLED")
+                settlement.update_charge(conn, charge["id"], ChargeState.CANCELLED)
         event = store.update_event(
-            conn, event["id"], now, status="CANCELLED", disposition_reason=reason,
+            conn, event["id"], now, status=EventStatus.CANCELLED, disposition_reason=reason,
             effective_balance_due_at=None, effective_balance_grace_ends_at=None,
             balance_deadline_revision=event["balance_deadline_revision"] + 1,
         )
@@ -285,8 +290,8 @@ class EventService:
                 raise domain.transition("The event requires an eligible replacement and consent to the approved terms.")
             quote = store.current_quote(conn, event["id"])
             charges = store.charges_for_event(conn, event["id"], lock=True)
-            balance = next((item for item in charges if item["category"] == "EVENT_BALANCE"), None)
-            deposit = next((item for item in charges if item["category"] == "EVENT_DEPOSIT"), None)
+            balance = next((item for item in charges if item["category"] == ChargeCategory.EVENT_BALANCE), None)
+            deposit = next((item for item in charges if item["category"] == ChargeCategory.EVENT_DEPOSIT), None)
             plan = details["balancePlan"]
             if (quote is None or quote["status"] not in ("CUSTOMER_ACCEPTED", "CONFIRMED") or deposit is None
                     or deposit["state"] != "PAID" or balance is None or str(balance["id"]) != plan["chargeId"]):
@@ -310,7 +315,7 @@ class EventService:
             if due is not None:
                 conn.execute("UPDATE charge SET due_at = %s, version = version + 1 WHERE id = %s", (due, balance["id"]))
             event = store.update_event(
-                conn, event["id"], now, status="BOOKED" if due else "PROCEEDING",
+                conn, event["id"], now, status=EventStatus.BOOKED if due else EventStatus.PROCEEDING,
                 event_date=day, start_at=schedule["eventStartAt"], expected_end_at=schedule["eventEndAt"],
                 setup_ready_at=schedule["setupReadyAt"], booked_at=event["booked_at"] or now,
                 effective_balance_due_at=due, effective_balance_grace_ends_at=grace,
@@ -371,7 +376,7 @@ class EventService:
 
     @staticmethod
     def _equipment_out(conn, event, quote, equipment, body, at, now):
-        if event["status"] != "PROCEEDING" or event["actual_end_at"] is not None or equipment:
+        if event["status"] != EventStatus.PROCEEDING or event["actual_end_at"] is not None or equipment:
             raise domain.transition("Record the equipment taken before recording the actual event end.")
         expected = {item["id"]: item for item in quote["quote_snapshot"]["equipment"]}
         taken = domain.service_entries(body, "equipmentOut", ("equipmentId", "taken"))
@@ -391,7 +396,7 @@ class EventService:
 
     @staticmethod
     def _record_service_time(conn, event, quote, equipment, action, at, now):
-        if event["status"] != "PROCEEDING":
+        if event["status"] != EventStatus.PROCEEDING:
             raise domain.transition()
         setup, end = event["actual_setup_at"], event["actual_end_at"]
         if action == "RECORD_SETUP":
@@ -409,12 +414,12 @@ class EventService:
         else:
             if end is None or at < end or event["actual_teardown_at"] is not None:
                 raise domain.transition("Record teardown after the actual event end.")
-            store.update_event(conn, event["id"], now, actual_teardown_at=at, status="EQUIPMENT_CHECK")
+            store.update_event(conn, event["id"], now, actual_teardown_at=at, status=EventStatus.EQUIPMENT_CHECK)
 
     @staticmethod
     def _inspect_equipment(conn, event, equipment, body, at, actor_id, now):
         teardown = event["actual_teardown_at"]
-        if event["status"] != "EQUIPMENT_CHECK" or teardown is None or at < teardown or any(
+        if event["status"] != EventStatus.EQUIPMENT_CHECK or teardown is None or at < teardown or any(
             item["checked_at"] is not None for item in equipment
         ):
             raise domain.transition("Record inspection after teardown.")
@@ -443,26 +448,26 @@ class EventService:
     @staticmethod
     def _finish_service(conn, event, quote, equipment, action, body, now):
         event_id = event["id"]
-        if event["status"] not in ("EQUIPMENT_CHECK", "ADDITIONAL_BILL") or not projection.equipment_complete(quote, equipment):
+        if event["status"] not in (EventStatus.EQUIPMENT_CHECK, EventStatus.ADDITIONAL_BILL) or not projection.equipment_complete(quote, equipment):
             raise domain.transition("Complete teardown and the equipment inspection before closing service.")
         extra = one(conn, "SELECT id, state FROM charge WHERE event_id = %s AND category = 'EVENT_EXTRA'", (event_id,))
         if action == "ISSUE_EXTRAS":
-            if event["status"] != "EQUIPMENT_CHECK" or extra is not None:
+            if event["status"] != EventStatus.EQUIPMENT_CHECK or extra is not None:
                 raise domain.transition("An extra invoice can be issued only once after inspection.")
             lines, total = domain.extra_lines(body["extras"])
             due = event["actual_end_at"] + domain.DAY * 2
-            charge_id = store.add_charge(conn, event_id, "EVENT_EXTRA", total, due, now, bill={
+            charge_id = store.add_charge(conn, event_id, ChargeCategory.EVENT_EXTRA, total, due, now, bill={
                 "lines": lines, "sourceQuoteId": str(quote["id"]), "termsVersion": quote["terms_version"],
             })
             from ..invoices.application import issue_extras
 
             issue_extras(conn, event, quote, lines, total, due, now)
-            event = store.update_event(conn, event_id, now, status="ADDITIONAL_BILL")
+            event = store.update_event(conn, event_id, now, status=EventStatus.ADDITIONAL_BILL)
             store.notice(conn, event, "EVENT_EXTRAS_ISSUED", now, chargeId=str(charge_id), deadline=domain.wire(due))
         else:
-            if event["status"] == "ADDITIONAL_BILL" and (extra is None or extra["state"] != "PAID"):
+            if event["status"] == EventStatus.ADDITIONAL_BILL and (extra is None or extra["state"] != "PAID"):
                 raise domain.transition("Verify the separate extra charge before completing the event.")
-            event = store.update_event(conn, event_id, now, status="COMPLETED")
+            event = store.update_event(conn, event_id, now, status=EventStatus.COMPLETED)
             store.notice(conn, event, "EVENT_COMPLETED", now)
 
 

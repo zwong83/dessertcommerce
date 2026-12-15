@@ -1,13 +1,15 @@
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
+from sweetcommerce.enums.order import OrderStatus
+from sweetcommerce.enums.settlement import ChargeCategory
 from ..problems import validation
 
 MYT = ZoneInfo("Asia/Kuala_Lumpur")
-MONEY_CATEGORIES = ("STANDARD", "EVENT_DEPOSIT", "EVENT_BALANCE", "EVENT_EXTRA")
+MONEY_CATEGORIES = (ChargeCategory.STANDARD, ChargeCategory.EVENT_DEPOSIT, ChargeCategory.EVENT_BALANCE, ChargeCategory.EVENT_EXTRA)
 ORDER_STATES = {
-    "AWAITING_FEE", "AWAITING_CASH", "PENDING_PROOF", "PAYMENT_REVIEW", "EXCEPTION", "ACCEPTED",
-    "PREPARING", "READY", "HANDED_OFF", "COMPLETED", "EXPIRED", "CANCELLED", "REJECTED", "NO_SHOW",
+    OrderStatus.AWAITING_FEE, OrderStatus.AWAITING_CASH, OrderStatus.PENDING_PROOF, OrderStatus.PAYMENT_REVIEW, OrderStatus.EXCEPTION, OrderStatus.ACCEPTED,
+    OrderStatus.PREPARING, OrderStatus.READY, OrderStatus.HANDED_OFF, OrderStatus.COMPLETED, OrderStatus.EXPIRED, OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.NO_SHOW,
 }
 
 
