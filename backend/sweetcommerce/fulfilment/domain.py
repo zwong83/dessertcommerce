@@ -1,13 +1,14 @@
 import re
 from datetime import datetime
 
+from sweetcommerce.constants import IntegerLimits, MoneyLimits
 from ..order.domain import OrderStatus
 from ..order.input import _handoff_instant
 from ..problems import InvalidTransition, Problem, VersionConflict, validation
 from ..values import field_string
 
-MAX_MINOR = 999_999_999
-MAX_VERSION = 9_007_199_254_740_991
+MAX_MINOR = MoneyLimits.MAX_MINOR
+MAX_VERSION = IntegerLimits.MAX_SAFE_INTEGER
 UNACCEPTED = frozenset((OrderStatus.AWAITING_FEE, OrderStatus.AWAITING_CASH, OrderStatus.PENDING_PROOF, OrderStatus.PAYMENT_REVIEW, OrderStatus.EXCEPTION))
 TERMINAL = frozenset((OrderStatus.COMPLETED, OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.EXPIRED, OrderStatus.NO_SHOW))
 ACTIVE = frozenset((OrderStatus.ACCEPTED, OrderStatus.PREPARING, OrderStatus.READY, OrderStatus.HANDED_OFF, OrderStatus.EXCEPTION))

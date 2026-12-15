@@ -4,14 +4,15 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from datetime import date
 from uuid import uuid4
+from http import HTTPStatus
 
 from psycopg import Connection
 from psycopg.types.json import Jsonb
 
+from sweetcommerce.enums.problems import ProblemCode
 from sweetcommerce.db import iso, one, rows
 from sweetcommerce.log import LogUtil
 from sweetcommerce.problems import Problem, ResourceNotFound
-
 from .domain import Timestamp, date_millis, uuid
 
 WEEKDAYS = ("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN")
@@ -42,7 +43,7 @@ def command[T](
     )
     if receipt is not None:
         if digest != receipt["request_digest"]:
-            raise Problem("IDEMPOTENCY_CONFLICT", 409, "Use a new key for a different request.")
+            raise Problem(ProblemCode.IDEMPOTENCY_CONFLICT, HTTPStatus.CONFLICT, "Use a new key for a different request.")
         LogUtil.mark_replay()
         return receipt["result_reference"]
 

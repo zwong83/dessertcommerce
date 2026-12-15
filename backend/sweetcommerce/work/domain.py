@@ -1,18 +1,20 @@
+from sweetcommerce.enums.order import OrderStatus
+from sweetcommerce.enums.work import WorkItemKind
 from ..clock import iso
 
 _ACTIONS = {
-    "AWAITING_FEE": "Review delivery feasibility and offer a fee or alternate time.",
-    "AWAITING_CASH": "Review capacity and accept or reject pickup.",
-    "PENDING_PROOF": "Check the proof deadline and wait for customer evidence.",
-    "PAYMENT_REVIEW": "Verify the payment independently.",
-    "ACCEPTED": "Start production at the scheduled time.",
-    "PREPARING": "Record when the order is ready.",
-    "READY": "Record driver arrival or actual pickup as applicable.",
-    "HANDED_OFF": "Close the order or record a delivery incident.",
-    "PROOF": "Open protected proof and reconcile actual funds.",
-    "PAYMENT_EXCEPTION": "Review the charge, settlement case or refund reservation.",
-    "NOTICE": "Review the notice outcome before sending again.",
-    "EVENT": "Review the current event plan and available actions.",
+    OrderStatus.AWAITING_FEE: "Review delivery feasibility and offer a fee or alternate time.",
+    OrderStatus.AWAITING_CASH: "Review capacity and accept or reject pickup.",
+    OrderStatus.PENDING_PROOF: "Check the proof deadline and wait for customer evidence.",
+    OrderStatus.PAYMENT_REVIEW: "Verify the payment independently.",
+    OrderStatus.ACCEPTED: "Start production at the scheduled time.",
+    OrderStatus.PREPARING: "Record when the order is ready.",
+    OrderStatus.READY: "Record driver arrival or actual pickup as applicable.",
+    OrderStatus.HANDED_OFF: "Close the order or record a delivery incident.",
+    WorkItemKind.PROOF: "Open protected proof and reconcile actual funds.",
+    WorkItemKind.PAYMENT_EXCEPTION: "Review the charge, settlement case or refund reservation.",
+    WorkItemKind.NOTICE: "Review the notice outcome before sending again.",
+    WorkItemKind.EVENT: "Review the current event plan and available actions.",
 }
 
 
@@ -26,6 +28,6 @@ def work_item(row):
             "eventId": str(row["event_id"]) if row["event_id"] else None,
             "chargeId": str(row["charge_id"]) if row["charge_id"] else None,
         },
-        "safeNextAction": _ACTIONS.get(row["kind"] if row["kind"] != "ORDER" else row["status"], "Review current order details."),
+        "safeNextAction": _ACTIONS.get(row["kind"] if row["kind"] != WorkItemKind.ORDER else row["status"], "Review current order details."),
         "noticeOutcome": row["notice_outcome"],
     }

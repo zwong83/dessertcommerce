@@ -4,12 +4,15 @@ import json
 import re
 from collections import defaultdict
 from datetime import UTC, datetime, timedelta
+from http import HTTPStatus
 
+from sweetcommerce.constants import CartLimits, PaginationLimits
+from sweetcommerce.enums.identity import Role
+from sweetcommerce.enums.problems import ProblemCode
 from sweetcommerce.log import LogUtil, LogLevel
 from sweetcommerce.clock import utc_now
 from sweetcommerce.db import Database, iso
 from sweetcommerce.problems import Problem, VersionConflict, validation
-
 from .domain import (
     FULFILMENT_MODES,
     CapacityActor,
@@ -135,7 +138,7 @@ class CapacityService:
 
     @LogUtil.operation("capacity.evaluate_availability", level=LogLevel.DEBUG)
     def evaluate_availability(self, actor: CapacityActor | None, input: dict) -> dict:
-        require_role(actor, "CUSTOMER")
+        require_role(actor, Role.CUSTOMER)
         handoff = input.get("requestedHandoffAt")
         day = myt_date(handoff)
         items = input.get("items")
@@ -143,7 +146,7 @@ class CapacityService:
             raise validation("Check the handoff and selected items.")
         selections = []
         for item in items:
-            if not _whole_number(item.get("quantity"), 1, 999):
+            if not _whole_number(item.get("quantity"), 1, CartLimits.MAX_ITEM_QUANTITY):
                 raise validation("Check the item quantities.")
             selections.append({"variantId": uuid(item["variantId"]), "quantity": int(item["quantity"])})
 
@@ -183,7 +186,7 @@ class CapacityService:
 
     @LogUtil.operation("capacity.get_capacity_calendar", level=LogLevel.DEBUG)
     def get_capacity_calendar(self, actor: CapacityActor | None, start: str, end: str) -> dict:
-        require_role(actor, "ADMIN")
+        require_role(actor, Role.ADMIN)
         span = date_millis(end) - date_millis(start)
         if not 0 <= span <= 30 * 86_400_000:
             raise validation("Use a calendar range of at most 31 days.")
@@ -206,14 +209,14 @@ class CapacityService:
         ]}
 
     def get_operating_policy(self, actor: CapacityActor | None) -> dict:
-        require_role(actor, "ADMIN")
+        require_role(actor, Role.ADMIN)
         with self._db.connection() as conn:
             return _project_policy(read_policy(conn))
 
     @LogUtil.operation("capacity.update_operating_policy")
     def update_operating_policy(self, actor: CapacityActor | None, input: dict, if_match: str,
                                 context: CapacityCommand) -> dict:
-        actor_id = require_role(actor, "ADMIN")
+        actor_id = require_role(actor, Role.ADMIN)
         expected = _IF_MATCH.fullmatch(if_match)
         version = int(expected[1]) if expected else 0
         weekdays, opens, closes = input.get("openWeekdays"), input.get("opensAt"), input.get("closesAt")
@@ -247,14 +250,14 @@ class CapacityService:
     @LogUtil.operation("capacity.preview_capacity_impact", level=LogLevel.DEBUG)
     def preview_capacity_impact(self, actor: CapacityActor | None, input: dict, context: CapacityCommand,
                                 page: dict | None = None) -> dict:
-        actor_id = require_role(actor, "ADMIN")
+        actor_id = require_role(actor, Role.ADMIN)
         edit = _normalize_edit(input)
         page = page or {}
         cursor = page.get("cursor")
         limit = page.get("limit")
         if limit is None:
-            limit = 25
-        if not _whole_number(limit, 1, 100) or (
+            limit = PaginationLimits.DEFAULT
+        if not _whole_number(limit, 1, PaginationLimits.MAXIMUM) or (
             "cursor" in page and (not isinstance(cursor, str) or not 1 <= len(cursor) <= 500)
         ):
             raise validation("Check the impact page parameters.")
@@ -297,7 +300,7 @@ class CapacityService:
 
     @LogUtil.operation("capacity.configure_capacity")
     def configure_capacity(self, actor: CapacityActor | None, input: dict, context: CapacityCommand) -> dict:
-        actor_id = require_role(actor, "ADMIN")
+        actor_id = require_role(actor, Role.ADMIN)
         edit = _normalize_edit(input)
         token = input.get("impactToken")
         if not isinstance(token, str) or not 1 <= len(token) <= 600:
@@ -319,7 +322,7 @@ class CapacityService:
                 ):
                     raise _conflict()
                 if not protected_counts(conn, edit, saved)["canSave"]:
-                    raise Problem("CAPACITY_UNAVAILABLE", 409, "Capacity limits must cover occupied and used units.")
+                    raise Problem(ProblemCode.CAPACITY_UNAVAILABLE, HTTPStatus.CONFLICT, "Capacity limits must cover occupied and used units.")
                 version = edit["expectedVersion"] + 1
                 save_capacity(conn, edit, version)
                 resource = "00000000-0000-4000-8000-0000" + day.replace("-", "")

@@ -1,14 +1,15 @@
+from sweetcommerce.enums.events import EventStatus
+from sweetcommerce.enums.settlement import ChargeCategory, ChargeState
 from ..db import one, rows
 from ..settlement import infrastructure as settlement
 from . import infrastructure as store
 from .domain import ACTIVE_EVENT, BOOKING_STATES, DAY, PRE_TRANSFER, wire
 
-
 OUTCOMES = {
-    "CANCELLED": "The event was cancelled.",
-    "DECLINED": "The event request was declined.",
-    "EXPIRED": "The event offer expired.",
-    "EXCEPTION": "The merchant is reviewing your event arrangements or payment.",
+    EventStatus.CANCELLED: "The event was cancelled.",
+    EventStatus.DECLINED: "The event request was declined.",
+    EventStatus.EXPIRED: "The event offer expired.",
+    EventStatus.EXCEPTION: "The merchant is reviewing your event arrangements or payment.",
 }
 
 
@@ -41,25 +42,25 @@ def equipment_complete(quote, equipment):
 def actions(conn, event, quote, charges, equipment, now, *, admin):
     status = event["status"]
     if status not in ACTIVE_EVENT:
-        if admin and status == "EXPIRED" and not charges:
+        if admin and status == EventStatus.EXPIRED and not charges:
             return ["ISSUE_QUOTE"]
         return []
     result = []
     if status in PRE_TRANSFER and not store.payment_evidence(conn, [item["id"] for item in charges], any_proof=True):
         result.append("CANCEL")
     if not admin:
-        if status == "QUOTED" and quote["status"] == "OFFERED" and now < quote["deposit_due_at"]:
+        if status == EventStatus.QUOTED and quote["status"] == "OFFERED" and now < quote["deposit_due_at"]:
             result.append("ACCEPT_QUOTE")
         return result
-    if status in ("APPLIED", "QUOTED"):
+    if status in (EventStatus.APPLIED, EventStatus.QUOTED):
         result.extend(("ISSUE_QUOTE", "DECLINE", "PROPOSE_ALTERNATE_DATE"))
     if status in BOOKING_STATES and event["actual_setup_at"] is None and not equipment and any(
-        charge["category"] == "EVENT_BALANCE" for charge in charges
+        charge["category"] == ChargeCategory.EVENT_BALANCE for charge in charges
     ):
         result.append("RESCHEDULE")
-    if status not in ("APPLIED", "QUOTED") and "CANCEL" not in result:
+    if status not in (EventStatus.APPLIED, EventStatus.QUOTED) and "CANCEL" not in result:
         result.append("CANCEL")
-    if status == "PROCEEDING":
+    if status == EventStatus.PROCEEDING:
         expected = len(quote["quote_snapshot"]["equipment"])
         if not equipment and expected and event["actual_end_at"] is None:
             result.append("RECORD_EQUIPMENT_OUT")
@@ -69,13 +70,13 @@ def actions(conn, event, quote, charges, equipment, now, *, admin):
             result.append("RECORD_ACTUAL_END")
         elif event["actual_end_at"] is not None:
             result.append("RECORD_TEARDOWN")
-    if status == "EQUIPMENT_CHECK":
+    if status == EventStatus.EQUIPMENT_CHECK:
         if equipment_complete(quote, equipment):
             result.extend(("COMPLETE", "ISSUE_EXTRAS"))
         else:
             result.append("RECORD_EQUIPMENT_CHECK")
-    if status == "ADDITIONAL_BILL" and any(
-        charge["category"] == "EVENT_EXTRA" and charge["state"] == "PAID" for charge in charges
+    if status == EventStatus.ADDITIONAL_BILL and any(
+        charge["category"] == ChargeCategory.EVENT_EXTRA and charge["state"] == ChargeState.PAID for charge in charges
     ):
         result.append("COMPLETE")
     return result
@@ -107,7 +108,7 @@ def event_view(conn, event, now, qr_url, *, admin=False, merchant=False):
         "safeOutcome": OUTCOMES.get(event["status"]),
         "extraInvoices": [{
             "chargeId": str(item["id"]), "dueAt": wire(item["due_at"]), "lines": item["bill_snapshot"]["lines"],
-        } for item in charges if admin and item["category"] == "EVENT_EXTRA"],
+        } for item in charges if admin and item["category"] == ChargeCategory.EVENT_EXTRA],
     }
     if merchant:
         result.update(merchant_details(conn, event_id, quote, changes, equipment))

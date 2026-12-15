@@ -1,6 +1,9 @@
 from uuid import uuid4
 
 from psycopg.types.json import Jsonb
+
+from sweetcommerce.enums.identity import Role
+from sweetcommerce.enums.work import WorkKind
 from sweetcommerce.log import LogUtil
 
 
@@ -24,8 +27,8 @@ def _persisted(conn, work_id):
         return conn.execute("SELECT 1 FROM durable_work WHERE id=%s", (work_id,)).fetchone() is not None
 
 
-def milestone(conn, resource_id, name, version, now, *, recipient="CUSTOMER", **metadata):
+def milestone(conn, resource_id, name, version, now, *, recipient=Role.CUSTOMER, **metadata):
     enqueue_work(
-        conn, f"{name}:{resource_id}:{version}:{recipient}", "NOTICE", resource_id, now, now,
+        conn, f"{name}:{resource_id}:{version}:{recipient}", WorkKind.NOTICE, resource_id, now, now,
         {"milestone": name, "recipientRole": recipient, **metadata},
     )

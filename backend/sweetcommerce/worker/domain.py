@@ -2,8 +2,12 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from uuid import UUID
 
-ACTIVE_ORDERS = {"PENDING_PROOF", "PAYMENT_REVIEW", "EXCEPTION"}
-ACTIVE_CHARGES = {"OPEN", "PROOF_REVIEW", "DISPUTED"}
+from sweetcommerce.enums.order import OrderStatus
+from sweetcommerce.enums.settlement import ChargeState
+from sweetcommerce.enums.work import WorkKind
+
+ACTIVE_ORDERS = {OrderStatus.PENDING_PROOF, OrderStatus.PAYMENT_REVIEW, OrderStatus.EXCEPTION}
+ACTIVE_CHARGES = {ChargeState.OPEN, ChargeState.PROOF_REVIEW, ChargeState.DISPUTED}
 
 
 @dataclass(frozen=True)
@@ -34,7 +38,7 @@ def expected_deadline(work: dict) -> datetime | None:
 def active_deadline(work: dict, order: dict | None, charge: dict | None, expected: datetime) -> datetime | None:
     if order is None or charge is None or order["status"] not in ACTIVE_ORDERS or charge["state"] not in ACTIVE_CHARGES:
         return None
-    top_up = work["kind"] == "STANDARD_TOP_UP_EXPIRY"
+    top_up = work["kind"] == WorkKind.STANDARD_TOP_UP_EXPIRY
     deadline = charge["top_up_due_at"] if top_up else order["proof_due_at"]
     if deadline is None or deadline != expected:
         return None
@@ -50,6 +54,6 @@ def active_deadline(work: dict, order: dict | None, charge: dict | None, expecte
 
 def review_window_start(work: dict, charge: dict) -> datetime | None:
     requested_at = charge["top_up_requested_at"]
-    if work["kind"] == "STANDARD_TOP_UP_EXPIRY" and requested_at is not None:
+    if work["kind"] == WorkKind.STANDARD_TOP_UP_EXPIRY and requested_at is not None:
         return requested_at
     return None

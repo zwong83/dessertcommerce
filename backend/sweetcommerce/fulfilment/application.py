@@ -4,10 +4,16 @@ import json
 import re
 from datetime import datetime
 from uuid import UUID
+from http import HTTPStatus
 
 from psycopg import errors
 from psycopg.types.json import Jsonb
 
+from sweetcommerce.enums.capacity import FulfilmentMode
+from sweetcommerce.enums.identity import Role
+from sweetcommerce.enums.order import OrderStatus, PaymentMethod
+from sweetcommerce.enums.problems import ProblemCode
+from sweetcommerce.enums.settlement import ChargeCategory
 from sweetcommerce.log import LogUtil
 from ..capacity.domain import is_handoff_eligible, myt_date, require_role
 from ..capacity.infrastructure import command, database_time, lock_policy, read_days, read_policy, uuid
@@ -36,7 +42,7 @@ def _cursor(value: str | None, owner: str) -> tuple[datetime | None, UUID | None
             raise ValueError
         return datetime.fromisoformat(_handoff_instant(timestamp)), UUID(uuid(order_id))
     except (Problem, binascii.Error, TypeError, ValueError):
-        raise Problem("VALIDATION", 400, "Use the cursor returned with the previous page.") from None
+        raise Problem(ProblemCode.VALIDATION, HTTPStatus.BAD_REQUEST, "Use the cursor returned with the previous page.") from None
 
 
 def _next_cursor(owner: str, anchor: dict) -> str:
@@ -57,7 +63,7 @@ class FulfilmentService:
         return datetime.fromisoformat(database_time(conn, self.clock))
 
     def list_own_orders(self, actor, cursor: str | None, limit: int) -> dict:
-        owner = require_role(actor, "CUSTOMER")
+        owner = require_role(actor, Role.CUSTOMER)
         limit = integer(limit, 1, 100, "the page limit")
         created_at, order_id = _cursor(cursor, owner)
         with self.db.transaction() as conn:
@@ -77,11 +83,11 @@ class FulfilmentService:
             return {"items": items, "nextCursor": next_cursor}
 
     def get_own_order(self, actor, order_id: str) -> dict:
-        owner = require_role(actor, "CUSTOMER")
+        owner = require_role(actor, Role.CUSTOMER)
         return self._detail(uuid(order_id), owner_id=owner)
 
     def get_merchant_order(self, actor, order_id: str) -> dict:
-        require_role(actor, "ADMIN")
+        require_role(actor, Role.ADMIN)
         return self._detail(uuid(order_id), admin=True)
 
     def _detail(self, order_id: str, **scope) -> dict:
@@ -92,7 +98,7 @@ class FulfilmentService:
     def _run(self, actor, role, order_id, version, context, operation, intent, apply) -> dict:
         actor_id = require_role(actor, role)
         order_id = uuid(order_id)
-        owner = actor_id if role == "CUSTOMER" else None
+        owner = actor_id if role == Role.CUSTOMER else None
 
         for attempt in range(3):
             try:
@@ -132,7 +138,7 @@ class FulfilmentService:
         }
 
         def apply(conn, order, actor_id, request_id):
-            require(order["status"] == "AWAITING_FEE", "This order is not awaiting a delivery offer.")
+            require(order["status"] == OrderStatus.AWAITING_FEE, "This order is not awaiting a delivery offer.")
             if offered["feeMinor"] is not None and order["subtotal_minor"] + offered["feeMinor"] > MAX_MINOR:
                 raise validation("The delivery total exceeds the supported amount.")
             if serviceable:
@@ -149,7 +155,7 @@ class FulfilmentService:
             )
             return {"orderId": str(order["id"])}
 
-        return self._run(actor, "ADMIN", order_id, version, context, "quoteDeliveryFee", offered, apply)
+        return self._run(actor, Role.ADMIN, order_id, version, context, "quoteDeliveryFee", offered, apply)
 
     @LogUtil.operation("fulfilment.confirm_delivery_fee")
     def confirm_delivery_fee(self, actor, order_id, version, body, context) -> dict:
@@ -157,24 +163,24 @@ class FulfilmentService:
         terms_version = safe_text(body.get("termsVersion"), "the terms version", 40)
 
         def apply(conn, order, actor_id, request_id):
-            require(order["status"] == "AWAITING_FEE", "This order is not awaiting fee confirmation.")
+            require(order["status"] == OrderStatus.AWAITING_FEE, "This order is not awaiting fee confirmation.")
             offer = store.latest_offer(conn, order)
             if offer is None or offer["revision"] != fee_version:
-                raise Problem("FEE_CHANGED", 409, "Review the current delivery offer.")
+                raise Problem(ProblemCode.FEE_CHANGED, HTTPStatus.CONFLICT, "Review the current delivery offer.")
             require(offer["serviceable"], "This delivery offer cannot be confirmed.")
             terms = self._terms(order)
             if (
                 terms_version != offer["terms_version"] or terms_version != terms["version"]
                 or offer["terms_snapshot"]["termsText"] != terms["text"]
             ):
-                raise Problem("TERMS_CHANGED", 409, "Review a delivery offer with the current terms.")
+                raise Problem(ProblemCode.TERMS_CHANGED, HTTPStatus.CONFLICT, "Review a delivery offer with the current terms.")
             handoff = offer["offered_handoff_at"]
             reallocate_capacity(conn, order["id"], handoff, "HELD", order["service_date"], clock=self.clock)
             now = at_millisecond(self._now(conn))
             deadline = now + PROOF_WINDOW
             snapshot = {**order["fulfilment_snapshot"], "termsText": terms["text"]}
             updated = store.update_order(
-                conn, order, now, status="PENDING_PROOF", promised_handoff_at=handoff, service_date=myt_date(handoff),
+                conn, order, now, status=OrderStatus.PENDING_PROOF, promised_handoff_at=handoff, service_date=myt_date(handoff),
                 fee_minor=offer["fee_minor"], fee_confirmed_at=now, terms_version=terms_version,
                 fulfilment_snapshot=Jsonb(snapshot), proof_due_at=deadline,
             )
@@ -187,7 +193,7 @@ class FulfilmentService:
             return {"orderId": saved_id}
 
         return self._run(
-            actor, "CUSTOMER", order_id, version, context, "confirmDeliveryFee", [fee_version, terms_version], apply,
+            actor, Role.CUSTOMER, order_id, version, context, "confirmDeliveryFee", [fee_version, terms_version], apply,
         )
 
     @LogUtil.operation("fulfilment.cancel_own_order")
@@ -202,13 +208,13 @@ class FulfilmentService:
             require(order["status"] in UNACCEPTED and order["accepted_at"] is None,
                     "This order cannot be cancelled by the customer.")
             now = self._now(conn)
-            updated = store.close_order(conn, order, charges, now, "CANCELLED")
+            updated = store.close_order(conn, order, charges, now, OrderStatus.CANCELLED)
             store.audit(conn, order, actor_id, "CANCEL", now, request_id, reason_code="CUSTOMER_NO_TRANSFER",
                         change={"fromStatus": order["status"], "toStatus": updated["status"],
                                 "orderVersion": updated["version"]})
             return {"orderId": str(order["id"])}
 
-        return self._run(actor, "CUSTOMER", order_id, version, context, "cancelOwnOrder", no_transfer, apply)
+        return self._run(actor, Role.CUSTOMER, order_id, version, context, "cancelOwnOrder", no_transfer, apply)
 
     @LogUtil.operation("fulfilment.change_standard_order")
     def change_standard_order(self, actor, order_id, version, body, context) -> dict:
@@ -218,8 +224,8 @@ class FulfilmentService:
             action = intent["action"]
             now = self._now(conn)
             if action == "ACCEPT_CASH":
-                require(order["payment_method"] == "CASH", "Only Cash pickup can be accepted here.")
-                require(order["status"] == "AWAITING_CASH", "This order is not awaiting Cash acceptance.")
+                require(order["payment_method"] == PaymentMethod.CASH, "Only Cash pickup can be accepted here.")
+                require(order["status"] == OrderStatus.AWAITING_CASH, "This order is not awaiting Cash acceptance.")
                 updated = store.accept_order(conn, order, actor_id=actor_id, now=now)
             elif action in TRANSITIONS:
                 updated = self._transition(conn, order, action, now)
@@ -230,9 +236,9 @@ class FulfilmentService:
             elif action == "HANDOFF":
                 updated = self._handoff(conn, order, actor_id, intent, now)
             else:
-                require(order["accepted_at"] is not None and order["status"] in ACTIVE | {"COMPLETED"},
+                require(order["accepted_at"] is not None and order["status"] in ACTIVE | {OrderStatus.COMPLETED},
                         "This order cannot record a fulfilment incident.")
-                updated = store.update_order(conn, order, now, status="EXCEPTION")
+                updated = store.update_order(conn, order, now, status=OrderStatus.EXCEPTION)
                 bump_capacity_impact(conn, [order["service_date"]])
             facts = {"fromStatus": order["status"], "toStatus": updated["status"], "orderVersion": updated["version"]}
             if "reason" in intent:
@@ -244,7 +250,7 @@ class FulfilmentService:
                         reason_code=intent.get("cancellationBasis"), change=facts)
             return {"orderId": str(order["id"])}
 
-        return self._run(actor, "ADMIN", order_id, version, context, "changeStandardOrder", intent, apply)
+        return self._run(actor, Role.ADMIN, order_id, version, context, "changeStandardOrder", intent, apply)
 
     @staticmethod
     def _transition(conn, order, action, now):
@@ -271,20 +277,20 @@ class FulfilmentService:
             require(status in UNACCEPTED and order["accepted_at"] is None,
                     "An accepted order cannot be rejected.")
             require(not store.payment_evidence(conn, charge_ids), "Resolve the payment evidence before rejecting this order.")
-            result = "REJECTED"
+            result = OrderStatus.REJECTED
         elif action == "MARK_NO_SHOW":
             require(
-                order["payment_method"] == "CASH" and order["fulfilment"] == "PICKUP"
-                and status in ("ACCEPTED", "PREPARING", "READY") and order["accepted_at"] is not None
+                order["payment_method"] == PaymentMethod.CASH and order["fulfilment"] == FulfilmentMode.PICKUP
+                and status in (OrderStatus.ACCEPTED, OrderStatus.PREPARING, OrderStatus.READY) and order["accepted_at"] is not None
                 and now >= order["promised_handoff_at"] and not store.payment_evidence(conn, charge_ids),
                 "Only a due, uncollected Cash pickup can be marked as a no-show.",
             )
-            result = "NO_SHOW"
+            result = OrderStatus.NO_SHOW
         else:
             require(status not in TERMINAL, "This order is already closed.")
             if intent["cancellationBasis"] == "MERCHANT_UNABLE":
                 store.record_refund_obligations(conn, charges, actor_id)
-            result = "CANCELLED"
+            result = OrderStatus.CANCELLED
         return store.close_order(conn, order, charges, now, result)
 
     @staticmethod
@@ -293,8 +299,8 @@ class FulfilmentService:
         since = recovery["recorded_at"] if recovery else order["accepted_at"]
         arrival = datetime.fromisoformat(intent["driverArrivedAt"])
         require(
-            order["fulfilment"] != "PICKUP" and order["accepted_at"] is not None
-            and store.status_before_incident(conn, order) in ("ACCEPTED", "PREPARING", "READY")
+            order["fulfilment"] != FulfilmentMode.PICKUP and order["accepted_at"] is not None
+            and store.status_before_incident(conn, order) in (OrderStatus.ACCEPTED, OrderStatus.PREPARING, OrderStatus.READY)
             and not store.has_current_arrival(conn, order, recovery),
             "A driver arrival cannot be recorded for this handoff.",
         )
@@ -304,7 +310,7 @@ class FulfilmentService:
 
     @staticmethod
     def _handoff(conn, order, actor_id, intent, now):
-        require(order["accepted_at"] is not None and store.status_before_incident(conn, order) == "READY"
+        require(order["accepted_at"] is not None and store.status_before_incident(conn, order) == OrderStatus.READY
                 and order["ready_at"] is not None, "The order must be ready before handoff.")
         recovery = store.latest_recovery(conn, order["id"])
         earliest = max(order["ready_at"], recovery["recorded_at"]) if recovery else order["ready_at"]
@@ -313,11 +319,11 @@ class FulfilmentService:
         handoff = datetime.fromisoformat(intent["handoffAt"]) if "handoffAt" in intent else now
         if not earliest <= handoff <= now:
             raise validation("The handoff time must follow readiness and any driver arrival and be no later than now.")
-        status = "HANDED_OFF"
-        if order["payment_method"] == "CASH":
+        status = OrderStatus.HANDED_OFF
+        if order["payment_method"] == PaymentMethod.CASH:
             charge = store.standard_charge(store.locked_charges(conn, order["id"]))
             store.collect_cash(conn, order, charge, actor_id, handoff, now)
-            status = "COMPLETED"
+            status = OrderStatus.COMPLETED
         bump_capacity_impact(conn, [order["service_date"]])
         return store.update_order(conn, order, now, status=status, handoff_at=handoff)
 
@@ -334,10 +340,10 @@ class FulfilmentService:
         def apply(conn, order, actor_id, request_id):
             now = self._now(conn)
             verify_agreement(recovery["consent"], order, now)
-            require(order["status"] in ("AWAITING_CASH", "ACCEPTED", "PREPARING", "READY", "EXCEPTION"),
+            require(order["status"] in (OrderStatus.AWAITING_CASH, OrderStatus.ACCEPTED, OrderStatus.PREPARING, OrderStatus.READY, OrderStatus.EXCEPTION),
                     "This order cannot be rescheduled in its current state.")
             if recovery["kind"] == "REDELIVERY":
-                require(order["fulfilment"] != "PICKUP" and order["status"] == "EXCEPTION"
+                require(order["fulfilment"] != FulfilmentMode.PICKUP and order["status"] == OrderStatus.EXCEPTION
                         and order["accepted_at"] is not None,
                         "Redelivery requires an accepted delivery with a recorded incident.")
             updated = self._reschedule(conn, order, actor_id, recovery, now)
@@ -350,14 +356,14 @@ class FulfilmentService:
             )
             return {"orderId": str(order["id"])}
 
-        return self._run(actor, "ADMIN", order_id, version, context, "rescheduleStandardOrder", recovery, apply)
+        return self._run(actor, Role.ADMIN, order_id, version, context, "rescheduleStandardOrder", recovery, apply)
 
     def _reschedule(self, conn, order, actor_id, recovery, now):
         handoff = datetime.fromisoformat(recovery["handoffAt"])
         day = myt_date(handoff)
         require(recovery["newProduction"] or handoff != order["promised_handoff_at"], "Choose a different handoff time.")
         values = {"promised_handoff_at": handoff, "service_date": day}
-        if order["status"] == "AWAITING_CASH":
+        if order["status"] == OrderStatus.AWAITING_CASH:
             require(not recovery["newProduction"], "Accept the Cash order before committing production.")
             store.check_offer_capacity(conn, order, recovery["handoffAt"], self.clock)
             bump_capacity_impact(conn, [order["service_date"], day])
@@ -379,16 +385,16 @@ class FulfilmentService:
         )
         if recovery["newProduction"] or production["committed"]:
             reallocate_capacity(conn, order["id"], handoff, "COMMITTED", order["service_date"], clock=self.clock)
-            return store.update_order(conn, order, now, status="ACCEPTED", **values)
+            return store.update_order(conn, order, now, status=OrderStatus.ACCEPTED, **values)
 
         require(production["used"], "This order has no production to reuse.")
         lock_policy(conn, "share")
         bump_capacity_impact(conn, [order["service_date"], day])
         day_row = read_days(conn, day, day)
         if (day_row and day_row[0]["closed"]) or not is_handoff_eligible(read_policy(conn), self._now(conn), handoff, 0):
-            raise Problem("CAPACITY_UNAVAILABLE", 409, "Choose an available handoff time.")
+            raise Problem(ProblemCode.CAPACITY_UNAVAILABLE, HTTPStatus.CONFLICT, "Choose an available handoff time.")
         previous = store.status_before_incident(conn, order)
-        status = "READY" if previous in ("READY", "HANDED_OFF", "COMPLETED") else "PREPARING"
+        status = OrderStatus.READY if previous in (OrderStatus.READY, OrderStatus.HANDED_OFF, OrderStatus.COMPLETED) else OrderStatus.PREPARING
         return store.update_order(conn, order, now, status=status, **values)
 
     @LogUtil.operation("fulfilment.create_delivery_adjustment")
@@ -404,12 +410,12 @@ class FulfilmentService:
             now = self._now(conn)
             verify_agreement(recovery["consent"], order, now)
             require(
-                order["accepted_at"] is not None and order["fulfilment"] != "PICKUP" and order["payment_method"] == "DUITNOW"
-                and order["status"] in ACTIVE | {"COMPLETED"},
+                order["accepted_at"] is not None and order["fulfilment"] != FulfilmentMode.PICKUP and order["payment_method"] == PaymentMethod.DUITNOW
+                and order["status"] in ACTIVE | {OrderStatus.COMPLETED},
                 "This order is not eligible for a delivery adjustment.",
             )
             charges = store.locked_charges(conn, order["id"])
-            require(sum(charge["category"] == "STANDARD_ADJUSTMENT" for charge in charges) < 20,
+            require(sum(charge["category"] == ChargeCategory.STANDARD_ADJUSTMENT for charge in charges) < 20,
                     "This order has reached the delivery adjustment limit.")
             agreement_id = store.insert_agreement(conn, order, actor_id, now, recovery)
             charge_id = store.adjustment_charge(conn, order, agreement_id, recovery["amountMinor"], now)
@@ -418,4 +424,4 @@ class FulfilmentService:
                         change={"agreementId": agreement_id, "chargeId": charge_id, "merchantReason": recovery["reason"]})
             return {"orderId": str(order["id"]), "chargeId": charge_id}
 
-        return self._run(actor, "ADMIN", order_id, version, context, "createDeliveryAdjustment", recovery, apply)
+        return self._run(actor, Role.ADMIN, order_id, version, context, "createDeliveryAdjustment", recovery, apply)

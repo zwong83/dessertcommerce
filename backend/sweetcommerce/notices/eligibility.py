@@ -1,3 +1,5 @@
+from sweetcommerce.enums.events import EventStatus
+from sweetcommerce.enums.settlement import ChargeCategory
 from ..db import one
 from ..eventsettlement.application import _collectible, payment_cutoff
 from ..settlement.domain import ACTIVE_CHARGE, ACTIVE_ORDER
@@ -23,12 +25,12 @@ def _quote_current(conn, event, name, data, now):
     if quote is None or now >= quote["deposit_due_at"]:
         return False
     if name == "EVENT_QUOTE_ISSUED":
-        return event["status"] == "QUOTED" and quote["status"] == "OFFERED"
+        return event["status"] == EventStatus.QUOTED and quote["status"] == "OFFERED"
     if not _same_deadline(instant(data.get("deadline")), quote["deposit_due_at"]):
         return False
-    if event["status"] == "QUOTED":
+    if event["status"] == EventStatus.QUOTED:
         return quote["status"] == "OFFERED"
-    if event["status"] not in ("AWAITING_DEPOSIT", "DEPOSIT_REVIEW") or quote["status"] != "CUSTOMER_ACCEPTED":
+    if event["status"] not in (EventStatus.AWAITING_DEPOSIT, EventStatus.DEPOSIT_REVIEW) or quote["status"] != "CUSTOMER_ACCEPTED":
         return False
     charge = one(conn, """
         SELECT id,state FROM charge WHERE event_id=%s AND quote_id=%s AND category='EVENT_DEPOSIT'
@@ -75,7 +77,7 @@ def _event_payment_current(conn, work, event, name, data, now):
     cutoff = payment_cutoff(event, charge)
     if cutoff is None:
         return False
-    balance = charge["category"] == "EVENT_BALANCE"
+    balance = charge["category"] == ChargeCategory.EVENT_BALANCE
     revision = event["balance_deadline_revision"] if balance else 1
     if type(data.get("revision")) is not int or data["revision"] != revision:
         return False
@@ -83,7 +85,7 @@ def _event_payment_current(conn, work, event, name, data, now):
         return False
     expected = instant(data.get("deadline"))
     if name == "EVENT_SUPPLEMENT_REQUESTED":
-        if (charge["category"] not in ("EVENT_DEPOSIT", "EVENT_BALANCE") or now >= cutoff
+        if (charge["category"] not in (ChargeCategory.EVENT_DEPOSIT, ChargeCategory.EVENT_BALANCE) or now >= cutoff
                 or not _same_deadline(expected, cutoff)):
             return False
         case_id = identifier(data.get("caseId"))

@@ -5,10 +5,11 @@ from hashlib import sha256
 from typing import Protocol
 from uuid import uuid4
 
+from sweetcommerce.enums.catalogue import ProductStatus
+from sweetcommerce.enums.identity import Role
 from sweetcommerce.clock import utc_now
 from sweetcommerce.db import Database, iso
 from sweetcommerce.log import LogUtil, LogLevel
-
 from ..problems import DependencyUnavailable, VersionConflict
 from . import infrastructure as store
 from .domain import (
@@ -64,12 +65,12 @@ class CatalogueService:
 
     @LogUtil.operation("catalogue.list_catalog", level=LogLevel.DEBUG)
     def list_catalog(self, principal: Principal | None, *, limit=None, cursor=None, category=None):
-        require_role(principal, "CUSTOMER")
+        require_role(principal, Role.CUSTOMER)
         return self._list_products(True, catalogue_filter(category), limit, cursor)
 
     @LogUtil.operation("catalogue.list_merchant_products", level=LogLevel.DEBUG)
     def list_merchant_products(self, principal: Principal | None, *, limit=None, cursor=None, status=None):
-        require_role(principal, "ADMIN")
+        require_role(principal, Role.ADMIN)
         return self._list_products(False, merchant_filter(status), limit, cursor)
 
     def _list_products(self, storefront, filter_value, limit, cursor):
@@ -81,20 +82,20 @@ class CatalogueService:
         return {"items": items, "nextCursor": next_cursor}
 
     def get_listed_product(self, principal: Principal | None, product_id: str):
-        require_role(principal, "CUSTOMER")
+        require_role(principal, Role.CUSTOMER)
         product_id = path_id(product_id, missing_product)
         with self._db.connection() as conn:
             return store.read_product(conn, product_id, True)
 
     def get_merchant_product(self, principal: Principal | None, product_id: str):
-        require_role(principal, "ADMIN")
+        require_role(principal, Role.ADMIN)
         product_id = path_id(product_id, missing_product)
         with self._db.connection() as conn:
             return store.read_product(conn, product_id, False)
 
     @LogUtil.operation("catalogue.create_product")
     def create_product(self, principal: Principal | None, body: dict, command: CatalogueCommand):
-        actor_id = require_role(principal, "ADMIN")
+        actor_id = require_role(principal, Role.ADMIN)
         body = body if isinstance(body, dict) else {}
         name = product_name(body.get("name"))
         category = product_category(body.get("category"))
@@ -111,7 +112,7 @@ class CatalogueService:
 
     @LogUtil.operation("catalogue.update_product")
     def update_product(self, principal: Principal | None, product_id: str, version: int, body: dict, command: CatalogueCommand):
-        actor_id = require_role(principal, "ADMIN")
+        actor_id = require_role(principal, Role.ADMIN)
         product_id = path_id(product_id, missing_product)
         version = expected_version(version)
         edit = validate_update(body if isinstance(body, dict) else {})
@@ -126,7 +127,7 @@ class CatalogueService:
             status = edit["status"]
             require_transition(before["status"], status)
             category = edit.get("category", before["category"])
-            if status == "LISTED" and category is None:
+            if status == ProductStatus.LISTED and category is None:
                 raise missing_category()
             variants = store.single_price_variant(conn, product_id, edit) if "unitMinor" in edit else edit["variants"]
             store.save_variants(conn, product_id, variants)
@@ -149,7 +150,7 @@ class CatalogueService:
     def upload_product_photo(
         self, principal: Principal | None, product_id: str, declared_type: str, data: bytes, command: CatalogueCommand,
     ):
-        actor_id = require_role(principal, "ADMIN")
+        actor_id = require_role(principal, Role.ADMIN)
         product_id = path_id(product_id, missing_product)
         validate_photo(data, declared_type)
         original = bytes(data)
@@ -197,7 +198,7 @@ class CatalogueService:
 
     @LogUtil.operation("catalogue.get_merchant_product_photo", level=LogLevel.DEBUG)
     def get_merchant_product_photo(self, principal: Principal | None, product_id: str, media_id: str):
-        require_role(principal, "ADMIN")
+        require_role(principal, Role.ADMIN)
         product_id = path_id(product_id, missing_photo)
         media_id = path_id(media_id, missing_photo)
         with self._db.connection() as conn:
@@ -206,7 +207,7 @@ class CatalogueService:
 
     @LogUtil.operation("catalogue.get_listed_product_photo", level=LogLevel.DEBUG)
     def get_listed_product_photo(self, principal: Principal | None, media_id: str):
-        require_role(principal, "CUSTOMER")
+        require_role(principal, Role.CUSTOMER)
         media_id = path_id(media_id, missing_photo)
         with self._db.connection() as conn:
             row = store.listed_photo(conn, media_id)

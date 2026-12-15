@@ -3,9 +3,16 @@ import time
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from uuid import uuid4
+from http import HTTPStatus
 
 from psycopg import errors
 
+from sweetcommerce.constants import IntegerLimits, MoneyLimits
+from sweetcommerce.enums.capacity import FulfilmentMode
+from sweetcommerce.enums.catalogue import ProductStatus
+from sweetcommerce.enums.identity import Role
+from sweetcommerce.enums.order import OrderStatus
+from sweetcommerce.enums.problems import ProblemCode
 from sweetcommerce.log import LogUtil
 from ..capacity.domain import (
     add_days,
@@ -47,7 +54,7 @@ from .input import parse_checkout_review, parse_submit_order
 
 
 def _terms_changed() -> Problem:
-    return Problem("TERMS_CHANGED", 409, "Review the current terms before submitting.")
+    return Problem(ProblemCode.TERMS_CHANGED, HTTPStatus.CONFLICT, "Review the current terms before submitting.")
 
 
 def _availability(conn, checkout: dict, now: str, selections: list[dict], *, suggest: bool) -> tuple[bool, list[str], list[dict]]:
@@ -56,7 +63,7 @@ def _availability(conn, checkout: dict, now: str, selections: list[dict], *, sug
     line_issues = [
         {"variantId": str(row["variant_id"]), "reason": "UNAVAILABLE"}
         for row in selections
-        if row["status"] != "LISTED" or not row["available"]
+        if row["status"] != ProductStatus.LISTED or not row["available"]
     ]
     if not sellable:
         return False, alternatives, line_issues
@@ -98,7 +105,7 @@ class OrderService:
         duitnow_qr_url: str | None = None,
         whatsapp_url: str | None = None,
     ):
-        if type(review_ttl_ms) is not int or not 1 <= review_ttl_ms <= 9_007_199_254_740_991:
+        if type(review_ttl_ms) is not int or not 1 <= review_ttl_ms <= IntegerLimits.MAX_SAFE_INTEGER:
             raise ValueError("Checkout needs a positive review lifetime")
         self.db = db
         self.terms = terms
@@ -122,7 +129,7 @@ class OrderService:
 
     @LogUtil.operation("order.review_checkout")
     def review_checkout(self, actor, input_data: object) -> dict:
-        actor_id = require_role(actor, "CUSTOMER")
+        actor_id = require_role(actor, Role.CUSTOMER)
         checkout = parse_checkout_review(input_data)
 
         def run(conn):
@@ -133,11 +140,11 @@ class OrderService:
             terms = self.terms()
             snapshot = fulfilment_snapshot(checkout, terms, self.pickup_display)
             selections, lines, subtotal = store.cart_selections(conn, actor_id, checkout)
-            if subtotal > 999_999_999:
+            if subtotal > MoneyLimits.MAX_MINOR:
                 raise validation("The checkout total exceeds the supported amount.")
             eligible, alternatives, line_issues = _availability(conn, checkout, now, selections, suggest=True)
             fulfilment = checkout["fulfilment"]
-            fee = None if fulfilment == "MERCHANT_LALAMOVE" else 0
+            fee = None if fulfilment == FulfilmentMode.MERCHANT_LALAMOVE else 0
             saved = {"fulfilment": snapshot, "lines": lines, "subtotalMinor": subtotal, "feeMinor": fee, "eligible": eligible}
             store.insert_review(conn, review_id, actor_id, checkout, terms["version"], saved, expires_at, now)
             return {
@@ -153,7 +160,7 @@ class OrderService:
 
     @LogUtil.operation("order.submit_order")
     def submit_order(self, actor, input_data: object, context: CapacityCommand) -> dict:
-        actor_id = require_role(actor, "CUSTOMER")
+        actor_id = require_role(actor, Role.CUSTOMER)
         checkout, submission = parse_submit_order(input_data)
 
         def run(conn):
@@ -211,12 +218,12 @@ class OrderService:
 
         order_id = str(uuid4())
         status = initial_order_status(fulfilment, payment_method)
-        if status != "PENDING_PROOF":
+        if status != OrderStatus.PENDING_PROOF:
             eligible, _, _ = _availability(conn, checkout, now, selections, suggest=False)
             if not eligible:
-                raise Problem("CAPACITY_UNAVAILABLE", 409, "Choose an available handoff time.")
+                raise Problem(ProblemCode.CAPACITY_UNAVAILABLE, HTTPStatus.CONFLICT, "Choose an available handoff time.")
         created_at = iso(instant)
-        deadline = iso(instant + PROOF_WINDOW) if status == "PENDING_PROOF" else None
+        deadline = iso(instant + PROOF_WINDOW) if status == OrderStatus.PENDING_PROOF else None
         store.insert_order(conn, order_id, actor_id, checkout, submission, saved,
                            status=status, date=date, deadline=deadline, created_at=created_at)
 
@@ -230,7 +237,7 @@ class OrderService:
         return {"orderId": order_id}
 
     def get_checkout_outcome(self, actor, review_id: str) -> dict:
-        actor_id = require_role(actor, "CUSTOMER")
+        actor_id = require_role(actor, Role.CUSTOMER)
         review_id = uuid(review_id)
         with self.db.transaction() as conn:
             review = store.review_for_outcome(conn, actor_id, review_id)
@@ -240,7 +247,7 @@ class OrderService:
 
     @LogUtil.operation("order.abandon_or_resolve_checkout")
     def abandon_or_resolve_checkout(self, actor, review_id: str, context: CapacityCommand) -> dict:
-        actor_id = require_role(actor, "CUSTOMER")
+        actor_id = require_role(actor, Role.CUSTOMER)
         review_id = uuid(review_id)
         with self.db.transaction() as conn:
             def run():
@@ -266,14 +273,14 @@ class OrderService:
         return None
 
     def get_own_order(self, actor, order_id: str) -> dict:
-        actor_id = require_role(actor, "CUSTOMER")
+        actor_id = require_role(actor, Role.CUSTOMER)
         order_id = uuid(order_id)
         with self.db.connection() as conn:
             now = datetime.fromisoformat(database_time(conn, self.clock))
             return store.own_order(conn, actor_id, order_id, now, self.duitnow_qr_url, self.whatsapp_url)
 
     def get_own_command_outcome(self, actor, operation: str, idempotency_key: str) -> dict:
-        actor_id = require_role(actor, "CUSTOMER")
+        actor_id = require_role(actor, Role.CUSTOMER)
         key = uuid(idempotency_key)
         if operation not in (
             SUBMIT_OPERATION, ABANDON_OPERATION, "confirmDeliveryFee", "cancelOwnOrder",

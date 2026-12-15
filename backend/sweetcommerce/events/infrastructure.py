@@ -1,10 +1,14 @@
 import hashlib
 import json
 from uuid import uuid4
+from http import HTTPStatus
 
 from psycopg import sql
 from psycopg.types.json import Jsonb
 
+from sweetcommerce.enums.identity import Role
+from sweetcommerce.enums.problems import ProblemCode
+from sweetcommerce.enums.work import WorkKind
 from ..capacity.infrastructure import database_time, lock_capacity_dates
 from ..capacity.order import bump_capacity_impact
 from ..catalogue.infrastructure import read_product
@@ -52,7 +56,7 @@ def submission(conn, actor_id, key, request, now, check):
     """, (actor_id, key))
     if existing is not None:
         if existing["submission_digest"] != digest:
-            raise Problem("IDEMPOTENCY_CONFLICT", 409, "Use a new key for a different event request.")
+            raise Problem(ProblemCode.IDEMPOTENCY_CONFLICT, HTTPStatus.CONFLICT, "Use a new key for a different event request.")
         return existing["id"], False
 
     check(request, now)
@@ -142,7 +146,7 @@ def assert_window_available(conn, event_id, start, end):
         LIMIT 1
     """, {"event": event_id, "start": start, "end": end})
     if conflict is not None:
-        raise Problem("CAPACITY_UNAVAILABLE", 409, "The resource window overlaps another event. Review the schedule.")
+        raise Problem(ProblemCode.CAPACITY_UNAVAILABLE, HTTPStatus.CONFLICT, "The resource window overlaps another event. Review the schedule.")
 
 
 def change_windows(conn, event_id, state):
@@ -253,7 +257,7 @@ def record_audit(conn, actor_id, event_id, action, context, *, basis=None, chang
     """, (uuid4(), actor_id, event_id, action, context.request_id, basis, Jsonb(change or {})))
 
 
-def notice(conn, event, milestone, now, *, not_before=None, revision=None, recipient_role="CUSTOMER", **safe):
+def notice(conn, event, milestone, now, *, not_before=None, revision=None, recipient_role=Role.CUSTOMER, **safe):
     suffix = revision if revision is not None else event["version"]
     payload = {
         "milestone": milestone, "eventId": str(event["id"]), "reference": event["event_number"],
@@ -262,13 +266,13 @@ def notice(conn, event, milestone, now, *, not_before=None, revision=None, recip
     if revision is not None:
         payload["revision"] = revision
     enqueue_work(
-        conn, f"{milestone}:{event['id']}:{suffix}:{recipient_role}", "NOTICE", event["id"], not_before or now, now, payload,
+        conn, f"{milestone}:{event['id']}:{suffix}:{recipient_role}", WorkKind.NOTICE, event["id"], not_before or now, now, payload,
     )
 
 
 def enqueue_quote_work(conn, event, quote_id, quote_version, cutoff, now):
     payload = {"quoteId": str(quote_id), "deadline": wire(cutoff)}
-    enqueue_work(conn, f"EVENT_QUOTE_EXPIRY:{quote_id}", "EVENT_QUOTE_EXPIRY", event["id"], cutoff, now, payload)
+    enqueue_work(conn, f"EVENT_QUOTE_EXPIRY:{quote_id}", WorkKind.EVENT_QUOTE_EXPIRY, event["id"], cutoff, now, payload)
     notice(conn, event, "EVENT_QUOTE_EXPIRY_REMINDER", now, not_before=max(now, cutoff - DAY),
            revision=quote_version, **payload)
 

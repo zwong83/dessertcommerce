@@ -1,27 +1,7 @@
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from enum import StrEnum
 
-
-class Role(StrEnum):
-    CUSTOMER = "CUSTOMER"
-    ADMIN = "ADMIN"
-
-
-class Purpose(StrEnum):
-    SIGN_IN = "SIGN_IN"
-    RECOVERY = "RECOVERY"
-    CUSTOMER_LOGIN = "CUSTOMER_LOGIN"
-    CUSTOMER_SIGNUP = "CUSTOMER_SIGNUP"
-    MERCHANT_SETUP = "MERCHANT_SETUP"
-
-
-class PasswordAction(StrEnum):
-    SIGN_IN = "PASSWORD_SIGN_IN"
-    SIGN_UP = "PASSWORD_SIGN_UP"
-    CHANGE = "PASSWORD_CHANGE"
-    MERCHANT_SIGN_IN = "MERCHANT_PASSWORD_SIGN_IN"
-
+from sweetcommerce.enums.identity import PasswordAction, Purpose, Role
 
 OTP_TTL = timedelta(minutes=5)
 OTP_ATTEMPTS = 5

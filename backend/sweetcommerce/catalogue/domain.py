@@ -5,11 +5,14 @@ import binascii
 import json
 import re
 from dataclasses import dataclass
-from enum import StrEnum
 from hashlib import sha256
 from typing import Protocol
 from uuid import UUID
+from http import HTTPStatus
 
+from sweetcommerce.constants import IntegerLimits, MoneyLimits, PaginationLimits
+from sweetcommerce.enums.catalogue import ProductStatus
+from sweetcommerce.enums.problems import ProblemCode
 from sweetcommerce.problems import (
     AccessDenied,
     AuthenticationRequired,
@@ -21,16 +24,7 @@ from sweetcommerce.problems import (
 
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
 MAX_VARIANTS = 100
-MAX_SAFE_INTEGER = 2**53 - 1
-
-
-class ProductStatus(StrEnum):
-    DRAFT = "DRAFT"
-    LISTED = "LISTED"
-    UNLISTED = "UNLISTED"
-    SUSPENDED = "SUSPENDED"
-    SOLD_OUT = "SOLD_OUT"
-    ARCHIVED = "ARCHIVED"
+MAX_SAFE_INTEGER = IntegerLimits.MAX_SAFE_INTEGER
 
 
 TRANSITIONS = {
@@ -119,9 +113,9 @@ def path_id(value, missing):
 
 def identify_command(actor_id: str, operation: str, command: CatalogueCommand, value) -> CommandIdentity:
     if command is None or not is_uuid(command.idempotency_key):
-        raise Problem("VALIDATION", 400, "Provide a valid Idempotency-Key.")
+        raise Problem(ProblemCode.VALIDATION, HTTPStatus.BAD_REQUEST, "Provide a valid Idempotency-Key.")
     if not is_text(command.request_id, 80):
-        raise Problem("VALIDATION", 400, "Provide a valid request ID.")
+        raise Problem(ProblemCode.VALIDATION, HTTPStatus.BAD_REQUEST, "Provide a valid request ID.")
     return CommandIdentity(actor_id, operation, command.idempotency_key.lower(), json_digest(value), command.request_id)
 
 
@@ -149,7 +143,7 @@ def in_integer_range(value, minimum, maximum):
 
 def expected_version(value):
     if not in_integer_range(value, 1, MAX_SAFE_INTEGER):
-        raise Problem("VALIDATION", 400, "Provide a valid product version.")
+        raise Problem(ProblemCode.VALIDATION, HTTPStatus.BAD_REQUEST, "Provide a valid product version.")
     return int(value)
 
 
@@ -176,7 +170,7 @@ def validate_update(body):
         variant_name = required_text(variant.get("name"), f"{field}.name", 120)
         flavour = required_text(variant.get("flavour"), f"{field}.flavour", 120)
         price = variant.get("unitMinor")
-        if not in_integer_range(price, 0, 999_999_999):
+        if not in_integer_range(price, 0, MoneyLimits.MAX_MINOR):
             raise CatalogueValidationProblem(f"{field}.unitMinor", "INVALID_PRICE", "Enter the variant price in whole sen.")
         prep = variant.get("prepMinutes")
         if not in_integer_range(prep, 0, 10_080):
@@ -240,7 +234,7 @@ def product_details(body):
         details["cateringMinQuantity"] = int(value)
     if "unitMinor" in body:
         price = body["unitMinor"]
-        if price is not None and not in_integer_range(price, 0, 999_999_999):
+        if price is not None and not in_integer_range(price, 0, MoneyLimits.MAX_MINOR):
             raise CatalogueValidationProblem("unitMinor", "INVALID_PRICE", "Enter the price in whole sen.")
         details["unitMinor"] = int(price) if price is not None else None
     if "prepMinutes" in body:
@@ -270,13 +264,13 @@ def encode_cursor(prefix: str, product_id: str) -> str:
 
 
 def page_bounds(limit, cursor, storefront, filter_value):
-    limit = 25 if limit is None else limit
-    if not in_integer_range(limit, 1, 100):
-        raise Problem("VALIDATION", 400, "Choose a page limit between 1 and 100.")
+    limit = PaginationLimits.DEFAULT if limit is None else limit
+    if not in_integer_range(limit, 1, PaginationLimits.MAXIMUM):
+        raise Problem(ProblemCode.VALIDATION, HTTPStatus.BAD_REQUEST, "Choose a page limit between 1 and 100.")
     prefix = json_digest({"storefront": storefront, "filter": filter_value}).hex() + ":"
     if cursor is None:
         return int(limit), None, prefix
-    invalid = Problem("VALIDATION", 400, "Use a valid cursor for this catalogue filter.")
+    invalid = Problem(ProblemCode.VALIDATION, HTTPStatus.BAD_REQUEST, "Use a valid cursor for this catalogue filter.")
     if not isinstance(cursor, str) or len(cursor) > 500:
         raise invalid
     try:
@@ -293,7 +287,7 @@ def catalogue_filter(category):
     if category is None:
         return None
     if not is_text(category, 80):
-        raise Problem("VALIDATION", 400, "Use a category between 1 and 80 characters.")
+        raise Problem(ProblemCode.VALIDATION, HTTPStatus.BAD_REQUEST, "Use a category between 1 and 80 characters.")
     return category.strip(WHITESPACE)
 
 
@@ -301,17 +295,17 @@ def merchant_filter(status):
     if status is None:
         return None
     if not isinstance(status, str) or status not in TRANSITIONS:
-        raise Problem("VALIDATION", 400, "Choose a valid product status.")
+        raise Problem(ProblemCode.VALIDATION, HTTPStatus.BAD_REQUEST, "Choose a valid product status.")
     return status
 
 
 def unreadable_photo():
-    return Problem("UNSUPPORTED_MEDIA", 415, "Choose a valid JPEG, PNG or WebP photo.")
+    return Problem(ProblemCode.UNSUPPORTED_MEDIA, HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "Choose a valid JPEG, PNG or WebP photo.")
 
 
 def validate_photo(data: bytes, declared_type: str):
     if len(data) > MAX_PHOTO_BYTES:
-        raise Problem("PAYLOAD_TOO_LARGE", 413, "Choose a photo no larger than 5 MiB.")
+        raise Problem(ProblemCode.PAYLOAD_TOO_LARGE, HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "Choose a photo no larger than 5 MiB.")
     if declared_type == "image/jpeg" and data.startswith(b"\xff\xd8\xff"):
         return
     if declared_type == "image/png" and data.startswith(b"\x89PNG\r\n\x1a\n"):

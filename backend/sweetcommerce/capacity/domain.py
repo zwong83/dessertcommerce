@@ -1,10 +1,11 @@
 import re
 from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
-from enum import StrEnum
 from typing import Protocol
 from uuid import UUID
 
+from sweetcommerce.enums.capacity import FulfilmentMode
+from sweetcommerce.enums.catalogue import ProductStatus
 from sweetcommerce.problems import AccessDenied, AuthenticationRequired, validation
 
 _EPOCH = date(1970, 1, 1).toordinal()
@@ -21,12 +22,6 @@ _UUID = re.compile(r"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}", re.IGNORECASE
 Timestamp = str | datetime
 SAME_DAY_ORDER_CUTOFF = "18:00"
 SAME_DAY_LATEST_HANDOFF = "21:00"
-
-
-class FulfilmentMode(StrEnum):
-    PICKUP = "PICKUP"
-    MERCHANT_LALAMOVE = "MERCHANT_LALAMOVE"
-    CUSTOMER_LALAMOVE = "CUSTOMER_LALAMOVE"
 
 
 FULFILMENT_MODES = tuple(FulfilmentMode)
@@ -154,7 +149,7 @@ def product_demand(items: Sequence[Mapping], rows: Sequence[Mapping]) -> tuple[d
     sellable = bool(items)
     for item in items:
         row = variants.get(str(item["variantId"]))
-        if row is None or row["status"] != "LISTED" or not row["available"]:
+        if row is None or row["status"] != ProductStatus.LISTED or not row["available"]:
             sellable = False
             continue
         product_id = str(row["product_id"])

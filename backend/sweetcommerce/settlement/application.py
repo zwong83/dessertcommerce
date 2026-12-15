@@ -1,5 +1,10 @@
 from datetime import datetime
 
+from sweetcommerce.constants import MoneyLimits
+from sweetcommerce.enums.identity import Role
+from sweetcommerce.enums.order import OrderStatus, PaymentMethod
+from sweetcommerce.enums.problems import ProblemCode
+from sweetcommerce.enums.settlement import ChargeCategory, ChargeState
 from sweetcommerce.log import LogUtil
 from ..capacity.domain import require_role, uuid
 from ..capacity.infrastructure import command
@@ -36,7 +41,7 @@ def _receipt_details(body):
     amount = body.get("amountMinor")
     version = body.get("expectedVersion")
     mode = body.get("postingMode", "NORMAL")
-    if type(amount) is not int or not 1 <= amount <= 999_999_999:
+    if type(amount) is not int or not 1 <= amount <= MoneyLimits.MAX_MINOR:
         raise validation("Enter a positive verified amount in sen.")
     if type(version) is not int or version < 1 or mode not in ("NORMAL", "RECONCILIATION", "SUPPLEMENT"):
         raise validation("Refresh the charge and choose a posting mode.")
@@ -71,7 +76,7 @@ class SettlementService:
         return self.clock() if self.clock is not None else one(conn, "SELECT clock_timestamp() AS value")["value"]
 
     def get_charge(self, actor, charge_id):
-        require_role(actor, "ADMIN")
+        require_role(actor, Role.ADMIN)
         with self.db.connection() as conn:
             charge = one(conn, "SELECT * FROM charge WHERE id = %s", (uuid(charge_id),))
             if charge is None:
@@ -99,7 +104,7 @@ class SettlementService:
 
     @LogUtil.operation("settlement.confirm_receipt")
     def confirm_receipt(self, actor, charge_id, body, context):
-        admin = require_role(actor, "ADMIN")
+        admin = require_role(actor, Role.ADMIN)
         charge_id = uuid(charge_id)
         details = _receipt_details(body)
         with self.db.transaction() as conn:
@@ -118,7 +123,7 @@ class SettlementService:
             return confirm_receipt(conn, order, charge, admin, details, now, context, clock=self._now)
         if "lateDepositDecision" in details:
             raise validation("Deposit disposition is available on event charges.")
-        if order["payment_method"] == "CASH" and charge["category"] == "STANDARD":
+        if order["payment_method"] == PaymentMethod.CASH and charge["category"] == ChargeCategory.STANDARD:
             raise invalid_transition("Record Cash collection with pickup.")
         proof = store.proof_record(conn, charge_id, details["proofId"], lock=True) if "proofId" in details else None
         mode = details["postingMode"]
@@ -135,7 +140,7 @@ class SettlementService:
             raise invalid_transition("Use reconciliation for funds received outside the active charge.")
         due = charge["top_up_due_at"] or charge["due_at"]
         eligible = charge["state"] in ACTIVE_CHARGE and mode != "RECONCILIATION"
-        if charge["category"] == "STANDARD":
+        if charge["category"] == ChargeCategory.STANDARD:
             eligible = eligible and order["status"] in ACTIVE_ORDER
         if proof and proof["review_disposition"] != "TIMELY":
             eligible = False
@@ -154,18 +159,18 @@ class SettlementService:
         if eligible and net == expected:
             try:
                 with conn.transaction():
-                    if charge["category"] == "STANDARD":
+                    if charge["category"] == ChargeCategory.STANDARD:
                         from ..fulfilment.infrastructure import accept_order
                         if (order["promised_handoff_at"] or order["requested_handoff_at"]) <= now:
                             raise invalid_transition("The agreed handoff is no longer feasible.")
                         accept_order(conn, order, actor_id=admin, now=now)
-                    charge = store.update_charge(conn, charge_id, "PAID")
+                    charge = store.update_charge(conn, charge_id, ChargeState.PAID)
             except Problem as error:
-                if error.code not in ("CAPACITY_UNAVAILABLE", "INVALID_TRANSITION"):
+                if error.code not in (ProblemCode.CAPACITY_UNAVAILABLE, ProblemCode.INVALID_TRANSITION):
                     raise
                 store.ensure_case(conn, charge_id, "STANDARD_FULFILMENT_INFEASIBLE", now)
                 store.update_order(conn, order, "EXCEPTION", now)
-                charge = store.update_charge(conn, charge_id, "DISPUTED")
+                charge = store.update_charge(conn, charge_id, ChargeState.DISPUTED)
             else:
                 milestone(conn, order["id"], "STANDARD_PAYMENT_VERIFIED", charge_id, now, chargeId=str(charge_id))
                 conn.execute("""
@@ -174,19 +179,19 @@ class SettlementService:
                 """, (now, admin, charge_id))
         elif eligible:
             store.ensure_case(conn, charge_id, "AMOUNT_MISMATCH", now, proof_id=proof["id"] if proof else None)
-            if charge["category"] == "STANDARD" and order["status"] != "PAYMENT_REVIEW":
-                store.update_order(conn, order, "PAYMENT_REVIEW", now)
-                order = {**order, "status": "PAYMENT_REVIEW"}
-            charge = store.update_charge(conn, charge_id, "DISPUTED")
+            if charge["category"] == ChargeCategory.STANDARD and order["status"] != OrderStatus.PAYMENT_REVIEW:
+                store.update_order(conn, order, OrderStatus.PAYMENT_REVIEW, now)
+                order = {**order, "status": OrderStatus.PAYMENT_REVIEW}
+            charge = store.update_charge(conn, charge_id, ChargeState.DISPUTED)
         elif charge["state"] in ACTIVE_CHARGE:
-            charge = store.update_charge(conn, charge_id, "DISPUTED")
+            charge = store.update_charge(conn, charge_id, ChargeState.DISPUTED)
         charge = store.expire_if_unprotected(conn, order, charge, now)
         store.record_audit(conn, admin, charge_id, "RECEIPT_VERIFIED", context, {"state": charge["state"]})
         return store.project_charge(conn, charge, now, admin=True)
 
     @LogUtil.operation("settlement.reject_proof")
     def reject_proof(self, actor, proof_id, body, context):
-        admin = require_role(actor, "ADMIN")
+        admin = require_role(actor, Role.ADMIN)
         proof_id = uuid(proof_id)
         reason = field_string(body.get("reason"), "the reason", max_length=500)
         safe_reason = field_string(body.get("customerSafeReason"), "the customer-facing reason", max_length=350)
@@ -222,14 +227,14 @@ class SettlementService:
                 raise invalid_transition("Refresh the proof review.")
             proof = store.record_review(conn, proof, admin, "REJECTED", now)
             if decision == "REJECT_STANDARD_ORDER":
-                if charge["category"] != "STANDARD" or order["status"] not in ACTIVE_ORDER:
+                if charge["category"] != ChargeCategory.STANDARD or order["status"] not in ACTIVE_ORDER:
                     raise invalid_transition()
                 release_capacity(conn, order["id"], order["service_date"])
                 money = store.money_totals(conn, charge["id"])
                 if money["paid"] > money["refunded"]:
                     store.ensure_case(conn, charge["id"], "STANDARD_FULFILMENT_INFEASIBLE", now, notes=reason)
                 store.update_order(conn, order, "REJECTED", now)
-                store.update_charge(conn, charge["id"], "CANCELLED")
+                store.update_charge(conn, charge["id"], ChargeState.CANCELLED)
             else:
                 store.expire_if_unprotected(conn, order, charge, now)
             milestone(conn, order["id"], "STANDARD_PAYMENT_REJECTED", proof_id, now, chargeId=str(charge["id"]))
@@ -245,8 +250,8 @@ class SettlementService:
         if charge["top_up_requested_at"] is not None and charge["state"] in ACTIVE_CHARGE:
             return proof_view(proof)
         if (
-            charge["category"] != "STANDARD" or order["status"] not in ACTIVE_ORDER
-            or charge["state"] != "DISPUTED" or not 0 < net < charge["expected_minor"]
+            charge["category"] != ChargeCategory.STANDARD or order["status"] not in ACTIVE_ORDER
+            or charge["state"] != ChargeState.DISPUTED or not 0 < net < charge["expected_minor"]
             or charge["due_at"] is None or (now >= charge["due_at"] and proof["review_disposition"] != "TIMELY")
         ):
             raise invalid_transition("A verified shortfall on a held order is required.")
@@ -261,7 +266,7 @@ class SettlementService:
 
     @LogUtil.operation("settlement.open_case")
     def open_case(self, actor, charge_id, body, context):
-        admin = require_role(actor, "ADMIN")
+        admin = require_role(actor, Role.ADMIN)
         charge_id = uuid(charge_id)
         reason = body.get("reason")
         if reason not in ("LATE_PROOF", "AMOUNT_MISMATCH", "TRANSFER_UNMATCHED", "STANDARD_FULFILMENT_INFEASIBLE", "EVENT_FULFILMENT_INFEASIBLE"):
@@ -286,7 +291,7 @@ class SettlementService:
 
     @LogUtil.operation("settlement.resolve_case")
     def resolve_case(self, actor, case_id, body, context):
-        admin = require_role(actor, "ADMIN")
+        admin = require_role(actor, Role.ADMIN)
         case_id = uuid(case_id)
         reason = field_string(body.get("reason"), "the resolution reason", max_length=500)
 

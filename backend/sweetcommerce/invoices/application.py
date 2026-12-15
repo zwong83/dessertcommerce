@@ -2,6 +2,9 @@ from base64 import b64encode
 
 from psycopg.types.json import Jsonb
 
+from sweetcommerce.enums.events import EventStatus
+from sweetcommerce.enums.identity import Role
+from sweetcommerce.enums.invoices import InvoiceKind
 from sweetcommerce.log import LogUtil, LogLevel
 from ..capacity.domain import require_role, uuid
 from ..db import one, rows
@@ -11,7 +14,7 @@ from ..problems import InvalidTransition, ResourceNotFound, VersionConflict
 from .pdf import DEFAULT_LOGO, render_invoice, render_preview
 from .template import DEFAULT_TEMPLATE, validated_template
 
-KINDS = ("booking", "extras")
+KINDS = (InvoiceKind.BOOKING, InvoiceKind.EXTRAS)
 
 
 def _template(conn):
@@ -56,7 +59,7 @@ def _event_details(event, now, kind, quote):
         "billingAddress": snapshot.get("billingAddress", ""),
         "venue": _address(request["venue"]), "eventAt": _date(event["start_at"]),
         "setupAt": _date(event["setup_ready_at"]),
-        "terms": snapshot.get("termsText") if kind == "booking" else None,
+        "terms": snapshot.get("termsText") if kind == InvoiceKind.BOOKING else None,
     }
 
 
@@ -91,22 +94,22 @@ def issue_booking(conn, event, quote_id, now):
     }]
     due = event["effective_balance_due_at"]
     data = {
-        **_event_details(event, now, "booking", quote), "lines": lines,
+        **_event_details(event, now, InvoiceKind.BOOKING, quote), "lines": lines,
         "totalMinor": quote["total_minor"], "depositMinor": quote["deposit_minor"], "balanceMinor": quote["balance_minor"],
         "dueAt": _date(due) if due else None,
     }
-    return _issue(conn, event, "booking", now, data)
+    return _issue(conn, event, InvoiceKind.BOOKING, now, data)
 
 
 def issue_extras(conn, event, quote, lines, total, due, now):
     if not _has_billing_source(event):
         return None
     data = {
-        **_event_details(event, now, "extras", quote), "totalMinor": total, "dueAt": _date(due),
+        **_event_details(event, now, InvoiceKind.EXTRAS, quote), "totalMinor": total, "dueAt": _date(due),
         "actualEndAt": _date(event["actual_end_at"]),
         "lines": [{"description": line["item"] + "\n" + line["reason"], "amountMinor": line["amountMinor"]} for line in lines],
     }
-    return _issue(conn, event, "extras", now, data)
+    return _issue(conn, event, InvoiceKind.EXTRAS, now, data)
 
 
 def sample_invoice(kind):
@@ -116,7 +119,7 @@ def sample_invoice(kind):
         "setupAt": "28 Nov 2026, 12:30 MYT", "billedTo": "Sample customer",
         "billingAddress": "10 Example Street\nKuala Lumpur", "venue": "Example Hall\nKuala Lumpur",
     }
-    if kind == "extras":
+    if kind == InvoiceKind.EXTRAS:
         return {
             **sample, "actualEndAt": "28 Nov 2026, 15:30 MYT", "dueAt": "30 Nov 2026, 15:30 MYT",
             "totalMinor": 8500,
@@ -141,13 +144,13 @@ class InvoiceService:
         self.clock = clock
 
     def template(self, actor):
-        require_role(actor, "ADMIN")
+        require_role(actor, Role.ADMIN)
         with self.db.connection() as conn:
             return _template_view(_template(conn))
 
     @LogUtil.operation("invoices.save_template")
     def save_template(self, actor, template, version, *, publish):
-        admin = require_role(actor, "ADMIN")
+        admin = require_role(actor, Role.ADMIN)
         template = validated_template(template)
         with self.db.transaction() as conn:
             conn.execute("""
@@ -169,11 +172,11 @@ class InvoiceService:
 
     @LogUtil.operation("invoices.preview", level=LogLevel.DEBUG)
     def preview(self, actor, template, kind):
-        require_role(actor, "ADMIN")
+        require_role(actor, Role.ADMIN)
         return render_preview(render_invoice(validated_template(template), sample_invoice(kind)))
 
     def list(self, actor, event_id, *, admin):
-        account = require_role(actor, "ADMIN" if admin else "CUSTOMER")
+        account = require_role(actor, Role.ADMIN if admin else Role.CUSTOMER)
         with self.db.connection() as conn:
             event = get_event(conn, uuid(event_id), None if admin else account)
             invoices = rows(conn, "SELECT kind, number FROM event_invoice WHERE event_id = %s ORDER BY number", (event["id"],))
@@ -182,18 +185,18 @@ class InvoiceService:
                 existing = {item["kind"] for item in invoices}
                 eligible = []
                 has_billing = _has_billing_source(event)
-                if has_billing and event["booked_at"] and event["status"] != "CANCELLED":
-                    eligible.append("booking")
+                if has_billing and event["booked_at"] and event["status"] != EventStatus.CANCELLED:
+                    eligible.append(InvoiceKind.BOOKING)
                 if has_billing and event["actual_end_at"] and one(conn, """
                     SELECT 1 FROM charge WHERE event_id = %s AND category = 'EVENT_EXTRA' AND bill_snapshot IS NOT NULL
                 """, (event["id"],)):
-                    eligible.append("extras")
+                    eligible.append(InvoiceKind.EXTRAS)
                 result["canIssue"] = [kind for kind in eligible if kind not in existing]
         return result
 
     @LogUtil.operation("invoices.issue_existing")
     def issue_existing(self, actor, event_id, kind):
-        require_role(actor, "ADMIN")
+        require_role(actor, Role.ADMIN)
         with self.db.transaction() as conn:
             event = lock_event(conn, uuid(event_id))
             existing = one(conn, "SELECT number FROM event_invoice WHERE event_id = %s AND kind = %s", (event["id"], kind))
@@ -203,7 +206,7 @@ class InvoiceService:
             if not _has_billing_source(event):
                 raise InvalidTransition("The event contact and venue are required to issue this invoice.")
             now = now_at(conn, self.clock)
-            if kind == "booking":
+            if kind == InvoiceKind.BOOKING:
                 quote = one(conn, "SELECT id FROM event_quote WHERE event_id = %s AND status = 'CONFIRMED' ORDER BY version DESC LIMIT 1", (event["id"],))
                 if not event["booked_at"] or not quote:
                     raise InvalidTransition("A confirmed booking is required to issue this invoice.")
@@ -223,7 +226,7 @@ class InvoiceService:
 
     @LogUtil.operation("invoices.download")
     def download(self, actor, event_id, kind, *, admin):
-        account = require_role(actor, "ADMIN" if admin else "CUSTOMER")
+        account = require_role(actor, Role.ADMIN if admin else Role.CUSTOMER)
         with self.db.transaction() as conn:
             event = get_event(conn, uuid(event_id), None if admin else account)
             invoice = one(conn, "SELECT * FROM event_invoice WHERE event_id = %s AND kind = %s", (event["id"], kind))

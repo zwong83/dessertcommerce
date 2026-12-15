@@ -1,8 +1,11 @@
 import re
 from datetime import UTC, date, datetime, time, timedelta
-from enum import StrEnum
 from zoneinfo import ZoneInfo
+from http import HTTPStatus
 
+from sweetcommerce.constants import MoneyLimits
+from sweetcommerce.enums.events import EventStatus
+from sweetcommerce.enums.problems import ProblemCode
 from ..capacity.domain import uuid
 from ..problems import (
     InvalidTransition,
@@ -15,27 +18,10 @@ from ..values import field_string
 
 MYT = ZoneInfo("Asia/Kuala_Lumpur")
 DAY = timedelta(days=1)
-MAX_MONEY = 999_999_999
+MAX_MONEY = MoneyLimits.MAX_MINOR
 MIN_EVENT_LEAD_DAYS = 7
 EVENT_SUBMISSION_CUTOFF = time(22)
 MAX_RESOURCE_WINDOW_DATES = 31
-
-
-class EventStatus(StrEnum):
-    APPLIED = "APPLIED"
-    QUOTED = "QUOTED"
-    AWAITING_DEPOSIT = "AWAITING_DEPOSIT"
-    DEPOSIT_REVIEW = "DEPOSIT_REVIEW"
-    BOOKED = "BOOKED"
-    BALANCE_GRACE = "BALANCE_GRACE"
-    PROCEEDING = "PROCEEDING"
-    EQUIPMENT_CHECK = "EQUIPMENT_CHECK"
-    ADDITIONAL_BILL = "ADDITIONAL_BILL"
-    COMPLETED = "COMPLETED"
-    EXPIRED = "EXPIRED"
-    CANCELLED = "CANCELLED"
-    DECLINED = "DECLINED"
-    EXCEPTION = "EXCEPTION"
 
 
 PRE_TRANSFER = frozenset((EventStatus.APPLIED, EventStatus.QUOTED, EventStatus.AWAITING_DEPOSIT))
@@ -78,7 +64,7 @@ def stale():
 
 
 def terms_changed():
-    return Problem("TERMS_CHANGED", 409, "Review the current terms before continuing.")
+    return Problem(ProblemCode.TERMS_CHANGED, HTTPStatus.CONFLICT, "Review the current terms before continuing.")
 
 
 def text(value, label, limit):

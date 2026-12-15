@@ -1,3 +1,8 @@
+from http import HTTPStatus
+
+from sweetcommerce.enums.problems import ProblemCode
+
+
 from sweetcommerce.problems import ResourceNotFound
 
 """PostgreSQL catalogue queries and private image adapters."""
@@ -94,7 +99,7 @@ def command_receipt(conn, identity):
     if row is None:
         return None
     if row["request_digest"] != identity.digest:
-        raise Problem("IDEMPOTENCY_CONFLICT", 409, "This key was already used for a different catalogue command.")
+        raise Problem(ProblemCode.IDEMPOTENCY_CONFLICT, HTTPStatus.CONFLICT, "This key was already used for a different catalogue command.")
     return row["result_reference"]
 
 

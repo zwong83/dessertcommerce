@@ -1,26 +1,17 @@
 import re
 from string import punctuation
+from http import HTTPStatus
 
 from fastapi import APIRouter, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
 from ..db import iso
-from ..http import (
-    SESSION_COOKIE,
-    cookie,
-    field_string,
-    field_uuid,
-    read_object,
-    require_same_origin,
-    require_session,
-    session_cookie,
-    validation,
-)
 from ..problems import AccessDenied, ResourceNotFound
 from .application import IdentityService
 from .avatar import MAX_AVATAR_REQUEST_BYTES, profile_avatar
 from .domain import CustomerProfile, ProfileEdit, Purpose, Registration, Role, Session
+from ..http import SESSION_COOKIE, cookie, field_string, field_uuid, read_object, require_same_origin, require_session, session_cookie, validation
 
 _PHONE = re.compile(r"\A\+[1-9][0-9]{7,14}\Z")
 _CODE = re.compile(r"\A[0-9]{6}\Z")
@@ -130,7 +121,7 @@ def router(service: IdentityService, origin: str, *, customer_phone_verification
             raise ResourceNotFound("You haven’t added a profile picture.")
         return Response(avatar, media_type="image/webp", headers={"Cache-Control": "private, no-store"})
 
-    @api.post("/auth/customer/account/password", status_code=204, operation_id="changeCustomerPassword")
+    @api.post("/auth/customer/account/password", status_code=HTTPStatus.NO_CONTENT, operation_id="changeCustomerPassword")
     async def change_customer_password(request: Request):
         session = await run_in_threadpool(require_session, request, service, origin, Role.CUSTOMER, write=True)
         body = await read_object(request, ["currentPassword", "newPassword"], limit=8192)
@@ -138,16 +129,16 @@ def router(service: IdentityService, origin: str, *, customer_phone_verification
             service.change_customer_password, session, cookie(request, SESSION_COOKIE),
             _password(body.get("currentPassword")), _new_password(body.get("newPassword")), request.state.request_id,
         )
-        return Response(status_code=204)
+        return Response(status_code=HTTPStatus.NO_CONTENT)
 
-    @api.post("/auth/otp/challenges", status_code=201)
+    @api.post("/auth/otp/challenges", status_code=HTTPStatus.CREATED)
     async def start_customer(request: Request):
         require_same_origin(request, origin, 400)
         body = await read_object(request, ["phone"])
         phone = field_string(body.get("phone"), "the international phone number", _PHONE, 16)
         return await run_in_threadpool(service.start, Role.CUSTOMER, phone)
 
-    @api.post("/auth/customer/otp/challenges", status_code=201, operation_id="startCustomerAccessChallenge")
+    @api.post("/auth/customer/otp/challenges", status_code=HTTPStatus.CREATED, operation_id="startCustomerAccessChallenge")
     async def start_customer_access(request: Request):
         require_same_origin(request, origin, 400)
         body = await read_object(request, ["phone", "intent"], limit=2048)
@@ -174,7 +165,7 @@ def router(service: IdentityService, origin: str, *, customer_phone_verification
         body = await read_object(request, ["username", "password"], limit=2048)
         return _signed_in(*await run_in_threadpool(service.password_sign_in, _username(body.get("username")), _password(body.get("password"))))
 
-    @api.post("/auth/customer/registration", status_code=201, operation_id="registerCustomerWithPassword")
+    @api.post("/auth/customer/registration", status_code=HTTPStatus.CREATED, operation_id="registerCustomerWithPassword")
     async def register_customer_with_password(request: Request):
         require_same_origin(request, origin, 400)
         if customer_phone_verification:
@@ -183,9 +174,9 @@ def router(service: IdentityService, origin: str, *, customer_phone_verification
         registration = _registration(body.get("registration"))
         phone = field_string(body.get("phone"), "the international phone number", _PHONE, 16)
         token, session = await run_in_threadpool(service.password_sign_up, registration, phone)
-        return _signed_in(token, session, status_code=201)
+        return _signed_in(token, session, status_code=HTTPStatus.CREATED)
 
-    @api.post("/admin/auth/challenges", status_code=201)
+    @api.post("/admin/auth/challenges", status_code=HTTPStatus.CREATED)
     async def start_admin(request: Request):
         require_same_origin(request, origin, 400)
         body = await read_object(request, ["verifiedContact", "purpose"])
@@ -195,14 +186,14 @@ def router(service: IdentityService, origin: str, *, customer_phone_verification
             raise validation()
         return await run_in_threadpool(service.start, Role.ADMIN, contact, Purpose(purpose))
 
-    @api.post("/admin/auth/registration/challenges", status_code=201, operation_id="startMerchantRegistration")
+    @api.post("/admin/auth/registration/challenges", status_code=HTTPStatus.CREATED, operation_id="startMerchantRegistration")
     async def start_merchant_registration(request: Request):
         require_same_origin(request, origin, 400)
         body = await read_object(request, ["verifiedContact"], limit=2048)
         contact = field_string(body.get("verifiedContact"), "the enrolled phone number or email")
         return await run_in_threadpool(service.start, Role.ADMIN, contact, Purpose.MERCHANT_SETUP)
 
-    @api.post("/admin/auth/registration", status_code=201, operation_id="registerMerchantCredentials")
+    @api.post("/admin/auth/registration", status_code=HTTPStatus.CREATED, operation_id="registerMerchantCredentials")
     async def register_merchant_credentials(request: Request):
         require_same_origin(request, origin, 400)
         body = await read_object(request, ["challengeId", "code", "registration"], limit=4096)
@@ -212,9 +203,9 @@ def router(service: IdentityService, origin: str, *, customer_phone_verification
         token, session = await run_in_threadpool(
             service.verify, Role.ADMIN, challenge_id, code, purpose=Purpose.MERCHANT_SETUP, registration=registration,
         )
-        return _signed_in(token, session, status_code=201)
+        return _signed_in(token, session, status_code=HTTPStatus.CREATED)
 
-    @api.post("/admin/auth/registration/link", status_code=201, operation_id="registerMerchantWithSetupLink")
+    @api.post("/admin/auth/registration/link", status_code=HTTPStatus.CREATED, operation_id="registerMerchantWithSetupLink")
     async def register_merchant_with_setup_link(request: Request):
         require_same_origin(request, origin, 400)
         body = await read_object(request, ["setupToken", "registration", "phone"], limit=4096)
@@ -222,7 +213,7 @@ def router(service: IdentityService, origin: str, *, customer_phone_verification
         phone = field_string(body.get("phone"), "the enrolled international phone number", _PHONE, 16)
         registration = _registration(body.get("registration"))
         token, session = await run_in_threadpool(service.register_merchant_with_link, registration, phone, setup_token)
-        return _signed_in(token, session, status_code=201)
+        return _signed_in(token, session, status_code=HTTPStatus.CREATED)
 
     @api.post("/admin/auth/password", operation_id="signInMerchantWithPassword")
     async def sign_in_merchant_with_password(request: Request):
@@ -247,10 +238,10 @@ def router(service: IdentityService, origin: str, *, customer_phone_verification
     async def verify_admin(request: Request):
         return await verify(request, Role.ADMIN)
 
-    @api.post("/session/logout", status_code=204)
+    @api.post("/session/logout", status_code=HTTPStatus.NO_CONTENT)
     def logout(request: Request):
         require_same_origin(request, origin)
         service.logout(cookie(request, SESSION_COOKIE), request.headers.get("x-csrf-token"))
-        return Response(status_code=204, headers={"Set-Cookie": session_cookie("")})
+        return Response(status_code=HTTPStatus.NO_CONTENT, headers={"Set-Cookie": session_cookie("")})
 
     return api

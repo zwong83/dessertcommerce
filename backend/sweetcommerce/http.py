@@ -1,9 +1,11 @@
 import json
 from datetime import UTC, datetime
 from email.utils import format_datetime
+from http import HTTPStatus
 
 from starlette.requests import Request
 
+from sweetcommerce.enums.problems import ProblemCode
 from .clock import utc_now as utc_now
 from .problems import Problem as Problem, validation as validation
 from .values import field_string as field_string, field_uuid as field_uuid
@@ -28,7 +30,7 @@ def session_cookie(token: str, expiry: str | datetime | None = None) -> str:
 
 def require_same_origin(request: Request, origin: str, status: int = 403) -> None:
     if request.headers.get("origin") != origin:
-        raise Problem("ORIGIN_DENIED", status, "Send the request from this application.")
+        raise Problem(ProblemCode.ORIGIN_DENIED, status, "Send the request from this application.")
 
 
 def require_session(request: Request, identity, origin: str, role: str | None, *, write: bool = False):
@@ -56,7 +58,7 @@ async def read_object(request: Request, allowed, limit: int = 32768) -> dict:
     try:
         value = json.loads(data.decode("utf-8", errors="replace"), parse_constant=_invalid_constant)
     except (ValueError, RecursionError):
-        raise Problem("VALIDATION", 400, "Submit a valid JSON request.") from None
+        raise Problem(ProblemCode.VALIDATION, HTTPStatus.BAD_REQUEST, "Submit a valid JSON request.") from None
     if not isinstance(value, dict) or any(key not in allowed for key in value):
         raise validation()
     return value

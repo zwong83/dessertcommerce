@@ -1,6 +1,7 @@
 import re
 from datetime import UTC, datetime
 
+from sweetcommerce.constants import CartLimits, IntegerLimits
 from ..capacity.domain import FulfilmentMode, date_millis
 from ..problems import validation
 from ..values import field_string, field_uuid
@@ -73,7 +74,7 @@ def _checkout(body: dict) -> dict:
     cart_version = body.get("cartVersion")
     if fulfilment not in (FulfilmentMode.PICKUP, FulfilmentMode.MERCHANT_LALAMOVE, FulfilmentMode.CUSTOMER_LALAMOVE):
         raise validation("Choose a handoff method.")
-    if not _integer_in_range(cart_version, 9_007_199_254_740_991):
+    if not _integer_in_range(cart_version, IntegerLimits.MAX_SAFE_INTEGER):
         raise validation("Refresh the cart version.")
     raw_items = body.get("items")
     if not isinstance(raw_items, list) or not 1 <= len(raw_items) <= 100:
@@ -83,7 +84,7 @@ def _checkout(body: dict) -> dict:
     for raw_item in raw_items:
         item = _fields(raw_item, ("variantId", "quantity"))
         quantity = item.get("quantity")
-        if not _integer_in_range(quantity, 999):
+        if not _integer_in_range(quantity, CartLimits.MAX_ITEM_QUANTITY):
             raise validation("Check the item quantities.")
         items.append({
             "variantId": str(field_uuid(item.get("variantId"), "the selected variant")).lower(),

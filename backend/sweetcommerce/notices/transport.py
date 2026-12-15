@@ -3,6 +3,7 @@ import os
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from sweetcommerce.enums.notices import DeliveryOutcome
 from .domain import Delivery, FALLBACK_CHANNELS, SEND_TIMEOUT_SECONDS
 
 
@@ -37,9 +38,9 @@ class ChannelTransport:
 
     def __call__(self, channel, destination, message, event_key):
         if self.synthetic:
-            return Delivery("DELIVERED")
+            return Delivery(DeliveryOutcome.DELIVERED)
         if not self.endpoint:
-            return Delivery("FAILED", "CHANNEL_NOT_CONFIGURED")
+            return Delivery(DeliveryOutcome.FAILED, "CHANNEL_NOT_CONFIGURED")
         request = Request(self.endpoint, method="POST", headers={
             "Authorization": "Bearer " + self.secret, "Content-Type": "application/json", "Idempotency-Key": event_key,
         }, data=json.dumps({"channel": channel, "recipient": destination, **message}).encode())
@@ -47,9 +48,9 @@ class ChannelTransport:
             with self.opener.open(request, timeout=SEND_TIMEOUT_SECONDS) as response:
                 receipt = json.loads(response.read(4096))
         except (OSError, ValueError):
-            return Delivery("UNKNOWN", "PROVIDER_OUTCOME_UNKNOWN")
-        if isinstance(receipt, dict) and receipt.get("outcome") == "DELIVERED":
-            return Delivery("DELIVERED")
-        if isinstance(receipt, dict) and receipt.get("outcome") == "FAILED":
-            return Delivery("FAILED", "PROVIDER_REJECTED", receipt.get("retryable") is True)
-        return Delivery("UNKNOWN", "PROVIDER_OUTCOME_UNKNOWN")
+            return Delivery(DeliveryOutcome.UNKNOWN, "PROVIDER_OUTCOME_UNKNOWN")
+        if isinstance(receipt, dict) and receipt.get("outcome") == DeliveryOutcome.DELIVERED:
+            return Delivery(DeliveryOutcome.DELIVERED)
+        if isinstance(receipt, dict) and receipt.get("outcome") == DeliveryOutcome.FAILED:
+            return Delivery(DeliveryOutcome.FAILED, "PROVIDER_REJECTED", receipt.get("retryable") is True)
+        return Delivery(DeliveryOutcome.UNKNOWN, "PROVIDER_OUTCOME_UNKNOWN")

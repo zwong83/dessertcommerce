@@ -1,3 +1,4 @@
+from sweetcommerce.enums.identity import Role
 from sweetcommerce.log import LogUtil
 from ..capacity.domain import require_role
 from ..problems import validation
@@ -11,7 +12,7 @@ class ReportService:
 
     @LogUtil.operation("reporting.report")
     def report(self, actor, first, last, status):
-        require_role(actor, "ADMIN")
+        require_role(actor, Role.ADMIN)
         if status is not None and status not in ORDER_STATES:
             raise validation("Choose a standard order status.")
         period = {**report_range(first, last), "status": status}

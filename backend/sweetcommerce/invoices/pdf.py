@@ -13,6 +13,8 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.platypus import Image as PdfImage
 from reportlab.platypus import LongTable, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
+from sweetcommerce.enums.invoices import InvoiceKind
+
 INK = HexColor("#40020D")
 LINE = HexColor("#E6CDD0")
 MARGIN = 42
@@ -66,7 +68,7 @@ def logo_flowable(logo):
 
 def header(settings, data, accent):
     title = settings["title"]
-    if data["kind"] == "extras":
+    if data["kind"] == InvoiceKind.EXTRAS:
         title += " · Extras"
     brand = [paragraph(settings["issuer"], _brand)]
     if settings["issuerDetails"]:
@@ -118,7 +120,7 @@ def items(settings, data, accent):
         rules.append(("ROWBACKGROUNDS", (0, 1), (-1, -1), [white, tint]))
     widths = [WIDTH - 239, 46, 85, 108] if show_units else [WIDTH - 120, 120]
     totals = [["Total", data["totalMinor"]]]
-    if data["kind"] == "booking":
+    if data["kind"] == InvoiceKind.BOOKING:
         totals.extend([["Deposit verified", data["depositMinor"]], ["Original balance", data["balanceMinor"]]])
     summary = [[paragraph(label, _right), paragraph("RM " + money(value), _right)] for label, value in totals]
     return [table([headings, *body], widths, rules, repeat=1), table(summary, [WIDTH - 125, 125])]

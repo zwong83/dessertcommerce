@@ -4,7 +4,13 @@ import json
 import re
 from datetime import UTC, datetime
 from uuid import UUID
+from http import HTTPStatus
 
+from sweetcommerce.constants import PaginationLimits
+from sweetcommerce.enums.capacity import FulfilmentMode
+from sweetcommerce.enums.order import OrderStatus, PaymentMethod
+from sweetcommerce.enums.problems import ProblemCode
+from sweetcommerce.enums.settlement import ChargeState
 from ..fulfilment.domain import ACTIVE as ACTIVE_FULFILMENT
 from ..problems import (
     AccessDenied,
@@ -33,24 +39,24 @@ def require_role(actor, role: str) -> str:
 
 def identifier(value: str | None, label: str) -> str:
     if value is None or not UUID_PATTERN.fullmatch(value):
-        raise Problem("VALIDATION", 400, f"Provide a valid {label}.")
+        raise Problem(ProblemCode.VALIDATION, HTTPStatus.BAD_REQUEST, f"Provide a valid {label}.")
     return value.lower()
 
 
 def check_media_type(value: str | None) -> str:
     if value is None:
-        raise Problem("VALIDATION", 400, "Provide the X-File-Media-Type header.")
+        raise Problem(ProblemCode.VALIDATION, HTTPStatus.BAD_REQUEST, "Provide the X-File-Media-Type header.")
     if value not in MEDIA_EXTENSIONS:
         raise unsupported_media()
     return value
 
 
 def unsupported_media() -> Problem:
-    return Problem("UNSUPPORTED_MEDIA", 415, "Upload a JPEG, PNG or PDF proof as raw bytes.")
+    return Problem(ProblemCode.UNSUPPORTED_MEDIA, HTTPStatus.UNSUPPORTED_MEDIA_TYPE, "Upload a JPEG, PNG or PDF proof as raw bytes.")
 
 
 def oversized() -> Problem:
-    return Problem("PAYLOAD_TOO_LARGE", 413, "Payment evidence must be at most 5 MiB.")
+    return Problem(ProblemCode.PAYLOAD_TOO_LARGE, HTTPStatus.REQUEST_ENTITY_TOO_LARGE, "Payment evidence must be at most 5 MiB.")
 
 
 def invalid_file() -> Problem:
@@ -70,12 +76,12 @@ def invalid_transition() -> Problem:
 
 
 def standard_disposition(order: dict, charge: dict, now: datetime) -> str:
-    if order["payment_method"] != "DUITNOW":
+    if order["payment_method"] != PaymentMethod.DUITNOW:
         raise invalid_transition()
-    if order["status"] in {"EXPIRED", "CANCELLED", "REJECTED"} or charge["state"] in {"EXPIRED", "CANCELLED"}:
+    if order["status"] in {OrderStatus.EXPIRED, OrderStatus.CANCELLED, OrderStatus.REJECTED} or charge["state"] in {ChargeState.EXPIRED, ChargeState.CANCELLED}:
         return "RECONCILIATION_ONLY"
     if (
-        order["status"] not in {"PENDING_PROOF", "PAYMENT_REVIEW", "EXCEPTION"}
+        order["status"] not in {OrderStatus.PENDING_PROOF, OrderStatus.PAYMENT_REVIEW, OrderStatus.EXCEPTION}
         or charge["state"] not in ACTIVE_CHARGES
     ):
         raise invalid_transition()
@@ -94,14 +100,14 @@ def standard_disposition(order: dict, charge: dict, now: datetime) -> str:
 
 
 def adjustment_disposition(order: dict, charge: dict) -> str:
-    if order["payment_method"] != "DUITNOW":
+    if order["payment_method"] != PaymentMethod.DUITNOW:
         raise invalid_transition()
-    if charge["state"] not in ACTIVE_CHARGES or order["status"] in {"CANCELLED", "REJECTED", "EXPIRED", "NO_SHOW"}:
+    if charge["state"] not in ACTIVE_CHARGES or order["status"] in {OrderStatus.CANCELLED, OrderStatus.REJECTED, OrderStatus.EXPIRED, OrderStatus.NO_SHOW}:
         return "RECONCILIATION_ONLY"
     if (
         order["accepted_at"] is None
-        or order["fulfilment"] == "PICKUP"
-        or order["status"] not in ACTIVE_FULFILMENT | {"COMPLETED"}
+        or order["fulfilment"] == FulfilmentMode.PICKUP
+        or order["status"] not in ACTIVE_FULFILMENT | {OrderStatus.COMPLETED}
     ):
         raise invalid_transition()
     return "TIMELY"
@@ -123,11 +129,11 @@ def proof_view(row: dict) -> dict:
 
 def page_bounds(charge_id: str, limit: str | None, cursor: str | None) -> tuple[int, datetime | None, UUID | None]:
     if limit is None:
-        count = 25
-    elif re.fullmatch(r"[0-9]{1,3}", limit) and 1 <= int(limit) <= 100:
+        count = PaginationLimits.DEFAULT
+    elif re.fullmatch(r"[0-9]{1,3}", limit) and 1 <= int(limit) <= PaginationLimits.MAXIMUM:
         count = int(limit)
     else:
-        raise Problem("VALIDATION", 400, "Choose a proof page size between 1 and 100.")
+        raise Problem(ProblemCode.VALIDATION, HTTPStatus.BAD_REQUEST, "Choose a proof page size between 1 and 100.")
     if cursor is None:
         return count, None, None
     try:
@@ -141,7 +147,7 @@ def page_bounds(charge_id: str, limit: str | None, cursor: str | None) -> tuple[
             raise ValueError
         return count, at, UUID(identifier(anchor, "proof cursor"))
     except (binascii.Error, ValueError, TypeError, OverflowError, RecursionError):
-        raise Problem("VALIDATION", 400, "Provide a valid proof cursor.") from None
+        raise Problem(ProblemCode.VALIDATION, HTTPStatus.BAD_REQUEST, "Provide a valid proof cursor.") from None
 
 
 def next_cursor(charge_id: str, row: dict) -> str:

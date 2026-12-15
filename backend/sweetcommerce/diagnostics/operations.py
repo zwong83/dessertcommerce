@@ -1,9 +1,11 @@
 """Explicit service boundaries: never inspect arguments, results or exception text."""
-from .levels import LogLevel
+
 from contextvars import ContextVar
 from functools import wraps
 from time import perf_counter
 
+from sweetcommerce.enums.problems import ProblemCode
+from .levels import LogLevel
 from ..problems import Problem
 from .events import emit
 from .tracing import context_fields, span
@@ -42,7 +44,7 @@ def logged_operation(name, *, feature=None, level=LogLevel.INFO):
                              level=LogLevel.WARNING if rejected or not owner else LogLevel.ERROR,
                              error=error if owner and not rejected else None,
                              error_type=type(error).__name__,
-                             error_code=error.code if isinstance(error, Problem) else "INTERNAL",
+                             error_code=error.code if isinstance(error, Problem) else ProblemCode.INTERNAL,
                              status=error.status if isinstance(error, Problem) else None,
                              duration_ms=round((perf_counter() - started) * 1000, 2))
                         raise
