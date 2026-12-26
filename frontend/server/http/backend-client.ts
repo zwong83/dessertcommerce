@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { invoicesEnabled } from "../../features";
 import type { components, operations } from "@/contracts/standard-v1";
 import { ApiProblem } from "./problem";
 import { requestCookie, sessionCookieName } from "./request";
@@ -59,6 +60,9 @@ async function callBackend(path: string, query: string, init: RequestInit & { du
 }
 
 export async function relayToBackend(request: Request, segments: string[]) {
+  if (!invoicesEnabled && (segments.includes("invoice-template") || segments.includes("invoices"))) {
+    throw new ApiProblem("NOT_FOUND", 404, "This resource was not found.");
+  }
   if (segments.some((segment) => !segment || segment === "." || segment === ".." || /[/\\]/.test(segment))) {
     throw new ApiProblem("NOT_FOUND", 404, "This resource was not found.");
   }

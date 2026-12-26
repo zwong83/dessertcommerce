@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { invoicesEnabled } from "@/features";
 import { readBackend } from "@/server/http/backend-client";
 import { requirePageSession } from "@/server/http/page-session";
 import { ApiProblem } from "@/server/http/problem";
@@ -19,12 +20,12 @@ export default async function MerchantEventPage({ params }: { params: Promise<{ 
     throw error;
   });
   const termsVersion = process.env.SWEETCOMMERCE_TERMS_VERSION?.trim();
-  const invoices = await readBackend<EventInvoices>("admin/events/" + eventId + "/invoices");
+  const invoices = invoicesEnabled ? await readBackend<EventInvoices>("admin/events/" + eventId + "/invoices") : null;
   return <main>
     <nav aria-label="Merchant"><Link href="/merchant/work?kind=EVENT">Event work</Link> · <Link href="/merchant/capacity">Production calendar</Link></nav>
     <h1>Event {event.number}</h1>
     <EventDetails event={event} />
-    <EventInvoiceDownloads key={event.id} eventId={event.id} invoices={invoices} csrfToken={csrfToken} />
+    {invoices && <EventInvoiceDownloads key={event.id} eventId={event.id} invoices={invoices} csrfToken={csrfToken} />}
     <MerchantEventControls key={accountId + ":" + event.id} event={event} session={{ accountId, role, csrfToken }}
       termsVersion={termsVersion && termsVersion.length <= 40 ? termsVersion : undefined} />
   </main>;

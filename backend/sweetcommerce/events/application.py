@@ -453,7 +453,7 @@ class EventService:
         extra = one(conn, "SELECT id, state FROM charge WHERE event_id = %s AND category = 'EVENT_EXTRA'", (event_id,))
         if action == "ISSUE_EXTRAS":
             if event["status"] != EventStatus.EQUIPMENT_CHECK or extra is not None:
-                raise domain.transition("An extra invoice can be issued only once after inspection.")
+                raise domain.transition("Extra charges can be confirmed only once after inspection.")
             lines, total = domain.extra_lines(body["extras"])
             due = event["actual_end_at"] + domain.DAY * 2
             charge_id = store.add_charge(conn, event_id, ChargeCategory.EVENT_EXTRA, total, due, now, bill={

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
+import { invoicesEnabled } from "../features";
 import { Icon, type IconName } from "./icons";
 
 type NavItem = { href: string; label: string; icon: IconName };
@@ -20,8 +21,10 @@ const merchantNav: NavItem[] = [
   { href: "/merchant/catalog", label: "Catalogue", icon: "cake" },
   { href: "/merchant/capacity", label: "Calendar", icon: "calendar" },
   { href: "/merchant/reports", label: "Reports", icon: "chart" },
-  { href: "/merchant/invoice-template", label: "Invoice template", icon: "list" },
 ];
+if (invoicesEnabled) {
+  merchantNav.push({ href: "/merchant/invoice-template", label: "Invoice template", icon: "list" });
+}
 
 function currentSection(path: string, href: string) {
   if (path === href) return true;

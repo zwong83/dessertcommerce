@@ -110,9 +110,9 @@ function EquipmentActions({ event, commands, run }: { event: MerchantEvent } & A
 
 function ExtrasEditor({ event, commands, run }: { event: MerchantEvent } & Actions) {
   const [rows, setRows] = useState(["first"]);
-  return <EventForm commands={commands} legend="Issue the separate extra invoice" submit="Issue extra invoice"
-    onSubmit={data => run({ action: "ISSUE_EXTRAS", extras: extrasPayload(data, rows) }, "Extra invoice issued. Review its separate charge for payment.")}>
-    <p>List the agreed charges individually. The invoice is due 48 hours after the recorded actual event end.</p>
+  return <EventForm commands={commands} legend="Extra charges" submit="Confirm extra charges"
+    onSubmit={data => run({ action: "ISSUE_EXTRAS", extras: extrasPayload(data, rows) }, "Extra charges confirmed. Review the payment details.")}>
+    <p>List each agreed charge. Payment is due 48 hours after the recorded event end.</p>
     {rows.map((row, index) => <fieldset key={row}>
       <legend>Extra {index + 1}</legend>
       <EventField name={"item-" + row} maxLength={120} required>Item or service</EventField>
@@ -121,7 +121,7 @@ function ExtrasEditor({ event, commands, run }: { event: MerchantEvent } & Actio
       {rows.length > 1 && <button type="button" onClick={() => setRows(rows.filter(item => item !== row))}>Remove extra {index + 1}</button>}
     </fieldset>)}
     <p><button type="button" disabled={rows.length >= 40} onClick={() => setRows([...rows, crypto.randomUUID()])}>Add another extra</button></p>
-    <Confirm key={event.version}>I reviewed each line and am ready to issue the separate invoice.</Confirm>
+    <Confirm key={event.version}>I reviewed each item and confirm the extra charges.</Confirm>
   </EventForm>;
 }
 
@@ -209,7 +209,7 @@ export function MerchantEventControls({ event, session, termsVersion }: { event:
     {can("ISSUE_EXTRAS") && <details><summary>Itemize extra charges</summary><ExtrasEditor event={event} commands={commands} run={run} /></details>}
     {can("COMPLETE") && <EventForm commands={commands} legend="Close completed service" submit="Complete event"
       onSubmit={() => run({ action: "COMPLETE" }, "Event service marked complete.")}>
-      <Confirm key={event.version}>{can("ISSUE_EXTRAS") ? "Inspection is complete and there are no extras to invoice." : "Service and settlement are complete."}</Confirm>
+      <Confirm key={event.version}>{can("ISSUE_EXTRAS") ? "Inspection is complete and there are no extra charges." : "Service and settlement are complete."}</Confirm>
     </EventForm>}
     {!event.allowedActions.length && <p>There are no event actions available in this state.</p>}
     <section>
