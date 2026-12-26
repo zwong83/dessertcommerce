@@ -1,0 +1,15 @@
+.cache/
+.venv/
+.run/
+**/.env*
+**/.site-access
+**/node_modules/
+**/.next/
+**/__pycache__/
+**/*.tsbuildinfo
+logs/
+output/
+openspec/
+backend/tests/
+tests/
+scripts/
