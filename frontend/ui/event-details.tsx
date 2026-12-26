@@ -1,3 +1,4 @@
+import { invoicesEnabled } from "../features";
 import { Time } from "./order-details";
 import { eventStatuses, type EventBooking, type EventSchedule } from "./event-model";
 import { label, money } from "./standard-model";
@@ -69,7 +70,7 @@ export function EventDetails({ event }: { event: EventBooking }) {
 export function QuoteDetails({ quote }: { quote: NonNullable<EventBooking["quote"]> }) {
   return <section className="surface event-quote">
     <h2>Event quote {quote.version}</h2>
-    {quote.invoiceLines && <ul className="item-list" aria-label="Quoted invoice lines">
+    {invoicesEnabled && quote.invoiceLines && <ul className="item-list" aria-label="Quoted invoice lines">
       {quote.invoiceLines.map((line, index) => <li key={index}>
         {line.description} · {line.quantity} × {money(line.unitPriceMinor)} · {money(line.amountMinor)}
       </li>)}

@@ -22,7 +22,7 @@ export const eventStatuses: Record<EventBooking["status"], string> = {
   BALANCE_GRACE: "Balance in grace period",
   PROCEEDING: "Ready to proceed",
   EQUIPMENT_CHECK: "Equipment inspection",
-  ADDITIONAL_BILL: "Extra invoice issued",
+  ADDITIONAL_BILL: "Extra charges added",
   COMPLETED: "Completed",
   EXPIRED: "Offer expired",
   CANCELLED: "Cancelled",
@@ -31,7 +31,7 @@ export const eventStatuses: Record<EventBooking["status"], string> = {
 };
 
 export const eventChargeNames: Partial<Record<EventCharge["category"], string>> = {
-  EVENT_DEPOSIT: "Deposit", EVENT_BALANCE: "Original balance", EVENT_EXTRA: "Extra invoice",
+  EVENT_DEPOSIT: "Deposit", EVENT_BALANCE: "Original balance", EVENT_EXTRA: "Extra charges",
 };
 
 export function customerEventStep(event: EventBooking) {
@@ -45,7 +45,7 @@ export function customerEventStep(event: EventBooking) {
     case "BALANCE_GRACE": return "Check the current event schedule and original balance deadline.";
     case "PROCEEDING":
     case "EQUIPMENT_CHECK": return "Check the confirmed arrangements and service updates.";
-    case "ADDITIONAL_BILL": return "Review the separate invoice and its payment deadline.";
+    case "ADDITIONAL_BILL": return "Review the extra charges and payment deadline.";
     case "COMPLETED": return "Your event service is complete.";
     default: return "Open your event for the latest status.";
   }
@@ -319,13 +319,13 @@ export function equipmentCheckPayload(form: FormData, event: MerchantEvent) {
 }
 
 export function extrasPayload(form: FormData, rows: string[]) {
-  if (!rows.length || rows.length > 40) throw new Error("Add between one and 40 extra invoice lines.");
+  if (!rows.length || rows.length > 40) throw new Error("Add between one and 40 extra charges.");
   const lines = rows.map(row => ({
     item: eventText(form, "item-" + row, "the extra item", 120),
     reason: eventText(form, "reason-" + row, "the extra charge reason", 500),
     amountMinor: moneyMinor(formText(form, "amount-" + row), "the extra amount", 1),
   }));
-  if (lines.reduce((sum, line) => sum + line.amountMinor, 0) > maxMoney) throw new Error("The extra invoice total exceeds the allowed amount.");
+  if (lines.reduce((sum, line) => sum + line.amountMinor, 0) > maxMoney) throw new Error("The extra charges exceed the allowed amount.");
   return lines;
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
 import { useLoadingToast } from "@/ui/loading-toast";
+import { invoicesEnabled } from "../features";
 
 import { Select } from "@/ui/select";
 import { ErrorMessage } from "./error-message";
@@ -93,7 +94,7 @@ export function QuoteEditor({ event, termsVersion, commands }: { event: Merchant
   const plan = event.merchantPlan;
   const initial = event.alternativeSchedule ?? quote?.schedule ?? requestedSchedule(event);
   const [rows, setRows] = useState(() => quote?.equipment.map(item => ({ key: item.id, name: item.name, quantity: String(item.quantity) })) ?? []);
-  const [billingRows, setBillingRows] = useState(() => quote?.invoiceLines?.map((item, index) => ({
+  const [billingRows, setBillingRows] = useState(() => !invoicesEnabled ? [] : quote?.invoiceLines?.map((item, index) => ({
     key: "saved-" + index, description: item.description, quantity: String(item.quantity),
     unitPrice: (item.unitPriceMinor / 100).toFixed(2),
   })) ?? []);
@@ -122,7 +123,7 @@ export function QuoteEditor({ event, termsVersion, commands }: { event: Merchant
         catch { setPreview(undefined); }
       }}>Quote total (MYR)</EventField>
     {preview !== undefined && <p>Deposit {money(Math.ceil(preview / 2))} · Balance {money(Math.floor(preview / 2))}</p>}
-    <details open={billingRows.length > 0 || undefined}>
+    {invoicesEnabled && <details open={billingRows.length > 0 || undefined}>
       <summary>Invoice billing details</summary>
       <p>Add the agreed price breakdown. Without line items, the invoice shows the package total.</p>
       <EventField name="billingName" initial={quote?.billingName} maxLength={120}>Billing name (defaults to the event contact)</EventField>
@@ -141,7 +142,7 @@ export function QuoteEditor({ event, termsVersion, commands }: { event: Merchant
       <button type="button" disabled={billingRows.length >= 30} onClick={() => setBillingRows([
         ...billingRows, { key: crypto.randomUUID(), description: "", quantity: "1", unitPrice: "" },
       ])}>Add invoice line</button>
-    </details>
+    </details>}
     <EventTimeField name="depositDueAt" initial={quote?.depositDueAt}>Latest deposit deadline</EventTimeField>
     <p>The offer and deposit proof cut off by the earlier of this deadline and 72 hours after issue. Set the deadline at least four days before event start.</p>
     <EventTimeField name="balanceDueAt" initial={quote?.balanceDueAt}>Original balance deadline</EventTimeField>

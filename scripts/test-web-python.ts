@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import sharp from "sharp";
 import type { components, operations } from "../frontend/contracts/commercial-v1";
+import { invoicesEnabled } from "../frontend/features";
 import { createCart } from "../tests/legacy-backend/cart/service";
 import { createIdentity } from "../tests/legacy-backend/identity/service";
 import { createOrderService } from "../tests/legacy-backend/order";
@@ -344,6 +345,22 @@ async function verifyBridge() {
       assert.deepEqual(applied.charges, []);
       const eventPath = `/events/${applied.id}`;
       const readEvent = async () => expectJson<Event>(await request("GET", eventPath, undefined), 200, "Read the customer dessert-table event");
+      if (!invoicesEnabled) {
+        const merchantPage = await web("/merchant" + eventPath, { headers: admin });
+        await expectStatus(merchantPage, 200, "Open merchant event");
+        const merchantHtml = await merchantPage.text();
+        assert.match(merchantHtml, /Prepare a quote/);
+        assert.doesNotMatch(merchantHtml, /Invoice template|Invoice billing details|Add invoice line|event-invoices-title/i);
+        await expectStatus(await web("/merchant/invoice-template", { headers: admin }), 404, "Hide the template editor");
+        for (const [method, path] of [
+          ["GET", "/admin/invoice-template"], ["PUT", "/admin/invoice-template/draft"],
+          ["POST", "/admin/invoice-template/preview/booking"], ["POST", "/admin/invoice-template/publish"],
+          ["GET", "/admin" + eventPath + "/invoices"], ["POST", "/admin" + eventPath + "/invoices/booking"],
+          ["GET", "/admin" + eventPath + "/invoices/extras/pdf"],
+        ]) {
+          await expectStatus(await web("/api/v1" + path, { method, headers: admin }), 404, "Hide " + path);
+        }
+      }
 
       const quoteRequest: operations["issueEventQuote"]["requestBody"]["content"]["application/json"] = {
         totalMinor: 10_001,
@@ -414,14 +431,25 @@ async function verifyBridge() {
       assert.equal(eventPage.status, 200);
       const invoicePath = "/api/v1" + eventPath + "/invoices/booking/pdf";
       const eventHtml = await eventPage.text();
-      assert.ok(eventHtml.includes(invoicePath) && eventHtml.includes("Download ") && eventHtml.includes("booking invoice"),
-        "The customer's event page renders an issued PDF download link");
-      const invoice = await web(invoicePath, { headers });
-      await expectStatus(invoice, 200, "Download the issued invoice through the web relay");
+      if (invoicesEnabled) {
+        assert.ok(eventHtml.includes(invoicePath) && eventHtml.includes("Download ") && eventHtml.includes("booking invoice"),
+          "The customer's event page renders an issued PDF download link");
+        await expectStatus(await web(invoicePath), 401, "Reject an unauthenticated PDF download");
+      } else {
+        assert.match(eventHtml, /event-quote-payments/);
+        assert.doesNotMatch(eventHtml, /event-documents|event-invoices-title|booking invoice|\/invoices\//i);
+        await expectStatus(await web("/api/v1" + eventPath + "/invoices", { headers }), 404, "Hide customer documents");
+        await expectStatus(await web(invoicePath, { headers }), 404, "Hide issued PDF links");
+        const merchantPage = await web("/merchant" + eventPath, { headers: admin });
+        await expectStatus(merchantPage, 200, "Open booked merchant event");
+        assert.doesNotMatch(await merchantPage.text(), /event-invoices-title|booking invoice|\/invoices\//i);
+      }
+      // The internal service keeps the issued document even when the web app hides it.
+      const invoice = invoicesEnabled ? await web(invoicePath, { headers }) : await fetch(apiOrigin + invoicePath, { headers });
+      await expectStatus(invoice, 200, "Verify the issued invoice is preserved");
       assert.match(invoice.headers.get("content-disposition") ?? "", /^attachment; filename="GD-INV-\d+\.pdf"$/);
       assert.equal(invoice.headers.get("content-type"), "application/pdf");
       assert.equal(Buffer.from(await invoice.arrayBuffer()).subarray(0, 5).toString(), "%PDF-");
-      await expectStatus(await web(invoicePath), 401, "Reject an unauthenticated PDF download");
       process.stdout.write("Dessert-table event passed request, merchant quote, customer acceptance, deposit review, receipt replay, and booking with an open balance.\n");
 
       const loggedOut = await request("POST", "/session/logout", undefined);
