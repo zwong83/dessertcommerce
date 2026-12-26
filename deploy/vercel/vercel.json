@@ -1,0 +1,39 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "regions": ["sin1"],
+  "services": {
+    "web": {
+      "root": "web/",
+      "framework": "nextjs",
+      "installCommand": "npm ci",
+      "bindings": [
+        { "type": "service", "service": "backend", "format": "url", "env": "SWEETCOMMERCE_API_ORIGIN" }
+      ]
+    },
+    "backend": {
+      "root": "api/",
+      "framework": "fastapi",
+      "entrypoint": "main:app",
+      "functions": {
+        "main.py": { "includeFiles": "frontend/public/gather-dessert-invoice-logo.webp" }
+      }
+    }
+  },
+  "rewrites": [
+    { "source": "/(.*)", "destination": { "service": "web" } }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    }
+  ],
+  "daemons": {
+    "worker": {
+      "root": "api/",
+      "entrypoint": "Dockerfile.worker",
+      "instances": { "sin1": 0 },
+      "resources": { "requests": { "memory": "1Gi" } }
+    }
+  }
+}

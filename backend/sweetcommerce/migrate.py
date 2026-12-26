@@ -23,7 +23,9 @@ MIGRATIONS = (
 )
 
 
-def migrate(dsn: str) -> list[int]:
+def migrate(dsn: str, *, postgres_major: int = 16) -> list[int]:
+    if postgres_major not in (16, 18):
+        raise ValueError("Supported migration targets are PostgreSQL 16 and 18.")
     migration_dir = Path(__file__).resolve().parents[2] / "db" / "migrations"
     baseline = []
     for version, file in MIGRATIONS:
@@ -34,8 +36,8 @@ def migrate(dsn: str) -> list[int]:
         server = connection.execute(
             "SELECT current_setting('server_version_num')::integer / 10000 AS major, current_user AS role"
         ).fetchone()
-        if server != {"major": 16, "role": "sweetcommerce_migration"}:
-            raise RuntimeError("Migrations require PostgreSQL 16 and the sweetcommerce_migration role")
+        if server != {"major": postgres_major, "role": "sweetcommerce_migration"}:
+            raise RuntimeError(f"Migrations require PostgreSQL {postgres_major} and the sweetcommerce_migration role")
         connection.execute("SELECT pg_advisory_xact_lock(1599625048, 1)")
         connection.execute("CREATE SCHEMA IF NOT EXISTS sweetcommerce")
         connection.execute("SET LOCAL search_path TO sweetcommerce")

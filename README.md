@@ -132,6 +132,8 @@ The feature defaults to `order` and the completion level to `LogLevel.INFO`, so 
 
 ## Deploy with shared state
 
+For a password-protected test site with a separate PostgreSQL database, follow the [Vercel and Neon deployment guide](deploy/vercel/README.md). Use fictional accounts and test orders only.
+
 Use the same release, public origin, identity key and configuration across API instances. Use the same PostgreSQL database and private object namespace across machines. Apply all migrations once with the migration role before releasing the compatible web, API and workers. Check the private FastAPI `/internal/live` and `/internal/ready` endpoints. Keep FastAPI on a private network behind Next.js. The default Python entry point binds to loopback. An internal deployment can launch the ASGI factory `sweetcommerce.api:create_app` through its process supervisor.
 
 | Setting | Use |
