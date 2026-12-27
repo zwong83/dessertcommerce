@@ -1,4 +1,4 @@
-from conftest import API
+from conftest import API, activate_salesperson
 from test_api_contract import COMMISSIONS, _assert_json_contract
 
 
@@ -8,15 +8,14 @@ def test_sales_growth_scoped_targets_and_comparisons(client, sign_in):
     team = admin + "/growth"
     assert client.get(team).status_code == 401
     _, merchant = sign_in("ADMIN")
-    _, sales = sign_in()
     _, customer = sign_in()
-    assert client.get(team, headers=sales).status_code == 403
     assert client.get(personal, headers=customer).status_code == 403
     for code in ("OTHER26", "MEI26"):
         invited = client.post(admin + "/people", headers=merchant, json={
             "displayName": code, "code": code, "rateBps": 500, "month": "2029-01",
         }).json()
-    assert client.post(API + "/commissions/join", headers=sales, json={"token": invited["token"]}).status_code == 200
+    sales = activate_salesperson(client, invited["token"])
+    assert client.get(team, headers=sales).status_code == 403
     person = admin + "/people/" + invited["id"]
     target = person + "/targets"
     body = {"version": 2, "amountMinor": 120000, "month": "2029-11"}
@@ -43,4 +42,4 @@ def test_sales_growth_scoped_targets_and_comparisons(client, sign_in):
     assert client.get(personal + "?interval=day&interval=week", headers=sales).status_code == 422
     assert client.get(personal + "?personId=other", headers=sales).status_code == 422
     assert client.post(person + "/active", headers=merchant, json={"version": 3, "active": False}).status_code == 200
-    assert client.get(personal, headers=sales).status_code == 403
+    assert client.get(personal, headers=sales).status_code == 401

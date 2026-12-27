@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "SweetCommerce sales commissions",
-    "version": "1.1.0",
-    "description": "Integer MYR sen and MYT calendar months. All writes require same-origin session and CSRF."
+    "version": "1.2.0",
+    "description": "Integer MYR sen and MYT calendar months. Writes require the same origin. Authenticated writes additionally require session and CSRF."
   },
   "servers": [
     {
@@ -92,35 +92,6 @@
         }
       }
     },
-    "/commissions/membership": {
-      "get": {
-        "operationId": "mySalesMembership",
-        "summary": "Check customer access to the sales workspace.",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Membership"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Access, validation, stale statement or service error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/commissions/referral": {
       "get": {
         "operationId": "lookupSalesReferral",
@@ -143,64 +114,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Referral"
-                }
-              }
-            }
-          },
-          "default": {
-            "description": "Access, validation, stale statement or service error",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/commissions/join": {
-      "post": {
-        "operationId": "joinSalesTeam",
-        "summary": "Customer accepts a single-use invitation.",
-        "parameters": [
-          {
-            "name": "X-CSRF-Token",
-            "in": "header",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "object",
-                "additionalProperties": false,
-                "properties": {
-                  "token": {
-                    "type": "string",
-                    "pattern": "^[A-Za-z0-9_-]{43}$"
-                  }
-                },
-                "required": [
-                  "token"
-                ]
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Success",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Ok"
                 }
               }
             }
@@ -851,6 +764,214 @@
           }
         }
       }
+    },
+    "/auth/sales/setup": {
+      "post": {
+        "operationId": "registerSalespersonWithSetupLink",
+        "summary": "Create salesperson credentials with a single-use private invitation.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "token",
+                  "phone",
+                  "registration"
+                ],
+                "properties": {
+                  "token": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43}$",
+                    "writeOnly": true
+                  },
+                  "phone": {
+                    "type": "string",
+                    "pattern": "^\\+[1-9][0-9]{7,14}$"
+                  },
+                  "registration": {
+                    "$ref": "#/components/schemas/SalesRegistration"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesSession"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Access, validation, stale statement or service error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/sales/login": {
+      "post": {
+        "operationId": "signInSalespersonWithPassword",
+        "summary": "Sign in as an active salesperson.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "username",
+                  "password"
+                ],
+                "properties": {
+                  "username": {
+                    "type": "string",
+                    "minLength": 3,
+                    "maxLength": 32,
+                    "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{2,31}$",
+                    "description": "Case-insensitive salesperson login."
+                  },
+                  "password": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "writeOnly": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesSession"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Access, validation, stale statement or service error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/sales/account": {
+      "get": {
+        "operationId": "getSalespersonAccount",
+        "summary": "Read the current salesperson's private profile.",
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesAccount"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Access, validation, stale statement or service error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/auth/sales/account/password": {
+      "post": {
+        "operationId": "changeSalespersonPassword",
+        "summary": "Verify the current password and revoke other sessions.",
+        "parameters": [
+          {
+            "name": "X-CSRF-Token",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "currentPassword",
+                  "newPassword"
+                ],
+                "properties": {
+                  "currentPassword": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 128,
+                    "writeOnly": true
+                  },
+                  "newPassword": {
+                    "type": "string",
+                    "minLength": 8,
+                    "maxLength": 128,
+                    "pattern": "(?=[\\s\\S]*[a-z])(?=[\\s\\S]*[A-Z])(?=[\\s\\S]*[0-9])(?=[\\s\\S]*[\\x21-\\x2f\\x3a-\\x40\\x5b-\\x60\\x7b-\\x7e])",
+                    "description": "At least one lowercase ASCII letter, uppercase ASCII letter, ASCII digit and ASCII punctuation symbol.",
+                    "writeOnly": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Success"
+          },
+          "default": {
+            "description": "Access, validation, stale statement or service error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1224,18 +1345,6 @@
           "displayName"
         ]
       },
-      "Membership": {
-        "type": "object",
-        "additionalProperties": false,
-        "properties": {
-          "active": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "active"
-        ]
-      },
       "Ok": {
         "type": "object",
         "additionalProperties": false,
@@ -1458,6 +1567,111 @@
           "previousTo",
           "people"
         ]
+      },
+      "SalesRegistration": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "username",
+          "password"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Name shown on the salesperson's private profile."
+          },
+          "email": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 254,
+            "format": "email"
+          },
+          "username": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 32,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{2,31}$",
+            "description": "Case-insensitive salesperson login."
+          },
+          "password": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128,
+            "pattern": "(?=[\\s\\S]*[a-z])(?=[\\s\\S]*[A-Z])(?=[\\s\\S]*[0-9])(?=[\\s\\S]*[\\x21-\\x2f\\x3a-\\x40\\x5b-\\x60\\x7b-\\x7e])",
+            "description": "At least one lowercase ASCII letter, uppercase ASCII letter, ASCII digit and ASCII punctuation symbol.",
+            "writeOnly": true
+          }
+        }
+      },
+      "SalesSession": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "accountId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "type": "string",
+            "enum": [
+              "SALESPERSON"
+            ]
+          },
+          "csrfToken": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "accountId",
+          "role",
+          "csrfToken",
+          "expiresAt"
+        ]
+      },
+      "SalesAccount": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "displayName",
+          "username",
+          "phone",
+          "email"
+        ],
+        "properties": {
+          "displayName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "Name shown on the salesperson's private profile."
+          },
+          "username": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 32,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_.-]{2,31}$",
+            "description": "Case-insensitive salesperson login."
+          },
+          "phone": {
+            "type": "string",
+            "pattern": "^\\+[1-9][0-9]{7,14}$"
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "email"
+          }
+        }
       }
     }
   }

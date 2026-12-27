@@ -63,7 +63,8 @@ function Membership({ person, ask }: DetailProps) {
   const action = active ? "Suspend" : "Reactivate";
   return <section className="cc-card">
     <h2>Sales access</h2>
-    <p>{displayName} · {code} · {!active ? "Suspended" : joined ? "Active" : "Invitation pending"}</p>
+    <p>{displayName} · {code} · {!active ? "Suspended" : joined ? "Active" : "Setup required"}</p>
+    {!joined && active && <p>Share a private setup link so this person can create a dedicated salesperson login.</p>}
     <div className="actions">
       {!joined && active && <button type="button" onClick={() => ask({
         action: "invite", id, json: { version }, title: "New setup link for " + displayName + "?",
@@ -119,13 +120,13 @@ export function SalesTeam({ report, csrfToken, refresh, pending, manageOnly, onS
         <h2>Sales team</h2>
         <button type="button" disabled={pending} onClick={() => ask({
           action: "create", month: currentMonth, title: "Invite salesperson", button: "Create setup link",
-          description: "Give the private link only to this salesperson. They’ll sign in with their own customer account.",
+          description: "Send the private link only to this salesperson. They’ll create their own salesperson username and password.",
         })}>Invite salesperson</button>
       </div>
       {people.length ? <table className="cc-table">
         <thead><tr>{columns.map(column => <th key={column} scope="col">{column}</th>)}</tr></thead>
         <tbody>{people.map(p => <tr key={p.id}>
-          <td><b>{p.displayName}</b><small>{p.code}{!p.active ? " · Suspended" : !p.joined ? " · Invited" : ""}</small></td>
+          <td><b>{p.displayName}</b><small>{p.code}{!p.active ? " · Suspended" : !p.joined ? " · Setup required" : ""}</small></td>
           <td data-col={columns[1]}>{money(p.statement.eligibleMinor)}</td>
           <td data-col={columns[2]}>{percentage(p.statement.rateBps)}</td>
           <td data-col={columns[3]}><strong>{money(p.statement.commissionMinor)}</strong></td>

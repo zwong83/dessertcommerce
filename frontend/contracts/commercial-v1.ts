@@ -1065,7 +1065,7 @@ export interface components {
             /** Format: uuid */
             accountId: string;
             /** @enum {string} */
-            role: "CUSTOMER" | "ADMIN";
+            role: "CUSTOMER" | "SALESPERSON" | "ADMIN";
             csrfToken: string;
             /** Format: date-time */
             expiresAt: string;

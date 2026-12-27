@@ -9,7 +9,7 @@ import { SalesFilters, SalesMetrics, SalesRanking } from "./sales-performance";
 import { SalesTargets } from "./sales-targets";
 import { Select } from "./select";
 
-export type SalesView = "overview" | "performance" | "commission" | "team" | "targets";
+export type SalesView = "overview" | "performance" | "commission" | "team" | "targets" | "referral";
 export type SalesProps = DashboardProps & { data: GrowthReport; view: SalesView; query: GrowthQuery };
 type WorkspaceProps = SalesProps & {
   pending: boolean;
@@ -32,6 +32,7 @@ export function SalesWorkspace({ initial, data, admin, csrfToken, pending, navig
   const tabs: Partial<Record<SalesView, string>> = {
     overview: "Overview", performance: "Sales performance", commission: admin ? "Commissions" : "My commission",
     ...(admin && { team: "Sales team" }), targets: admin ? "Sales targets" : "My targets",
+    ...(!admin && { referral: "My referral" }),
   };
 
   return <div className="commissions sg-workspace" aria-busy={pending}>
@@ -50,7 +51,17 @@ export function SalesWorkspace({ initial, data, admin, csrfToken, pending, navig
           navigate(key);
         }}>{tabs[key]}</button>)}
     </nav>
-    {view === "team" && admin ?
+    {view === "referral" && !admin ?
+      <div className="cc-split">
+        <Referral {...me} />
+        <section className="cc-card">
+          <h2>How referrals work</h2>
+          <p>Share your link or code before the customer places an order or requests catering.</p>
+          <p>Customers see your public name, <strong>{me.displayName}</strong>, when they apply your code.</p>
+          <p>Completed, fully paid sales earn commission after delivery fees are deducted. You can’t refer yourself.</p>
+        </section>
+      </div>
+      : view === "team" && admin ?
       <SalesTeam report={initial} csrfToken={csrfToken} refresh={refresh} pending={pending} manageOnly
         onSales={id => { setPersonId(id); navigate("overview"); }} />
       : view === "commission" ?

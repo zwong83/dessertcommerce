@@ -14,12 +14,12 @@ import "./sales-workspace.css";
 export type ReportPageProps = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
 export async function SalesReportPage({ searchParams, admin }: ReportPageProps & { admin: boolean }) {
-  const session = admin ? await requirePageSession("ADMIN") : await requirePageSession("CUSTOMER", "/sales");
+  const session = await requirePageSession(admin ? "ADMIN" : "SALESPERSON");
   const { month, view = month ? "commission" : "overview", interval = "month",
     comparison = admin || interval === "custom" || interval === "year" ? "previous" : "adjacent", from, to } = await searchParams;
   if (month !== undefined && (typeof month !== "string" || !/^20\d\d-(0[1-9]|1[0-2])$/.test(month))) notFound();
-  if (typeof view !== "string" || !["commission", "overview", "team", "performance", "targets"].includes(view)
-    || (!admin && view === "team") || typeof interval !== "string" || typeof comparison !== "string") notFound();
+  const views = ["commission", "overview", "performance", "targets", admin ? "team" : "referral"];
+  if (typeof view !== "string" || !views.includes(view) || typeof interval !== "string" || typeof comparison !== "string") notFound();
   const filters = new URLSearchParams({ interval, comparison });
   if (interval === "custom") {
     if (typeof from !== "string" || typeof to !== "string") notFound();
@@ -46,7 +46,7 @@ export async function SalesReportPage({ searchParams, admin }: ReportPageProps &
     return <main><section className="surface">
       <h1>Sales access required</h1>
       <p>Open your private invitation or ask the merchant to check your sales access.</p>
-      <Link href="/profile">Back to your profile</Link>
+      <Link href="/sales/profile">Back to your profile</Link>
     </section></main>;
   }
   return <main className="wide-page">

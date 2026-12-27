@@ -67,7 +67,8 @@ def create_person(conn, actor, now, body):
 
 
 def join(conn, actor, now, body):
-    _require_role(actor, Role.CUSTOMER)
+    """Bind the new credentials inside the invitation setup transaction."""
+    _require_role(actor, Role.SALESPERSON)
     token = body.get("token")
     if not isinstance(token, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{43}", token):
         raise validation("Check the private setup link.")
@@ -121,6 +122,10 @@ def set_active(conn, actor, now, person_id, body):
                SET active = %s, invite_hash = NULL, invite_expires_at = NULL, version = version + 1
              WHERE id = %s
         """, (active, person_id))
+        if not active and person["account_id"]:
+            conn.execute("""
+                UPDATE session SET revoked_at = %s WHERE account_id = %s AND revoked_at IS NULL
+            """, (now, person["account_id"]))
         audit(conn, actor, now, person_id, "PERSON_ACTIVE_CHANGED", {"active": active})
     return {"ok": True}
 
@@ -131,12 +136,16 @@ def _referral(conn, actor, code, *, lock):
     query = """
         SELECT p.id, p.display_name, p.code
           FROM sales_person p JOIN account a ON p.account_id = a.id
-         WHERE p.code = %s AND p.active AND p.account_id <> %s
-           AND a.role = 'CUSTOMER' AND a.status = 'ACTIVE'
+          JOIN account buyer ON buyer.id = %s AND buyer.role = 'CUSTOMER'
+          LEFT JOIN customer_profile profile ON profile.account_id = buyer.id
+         WHERE p.code = %s AND p.active AND a.role = 'SALESPERSON' AND a.status = 'ACTIVE'
+           AND p.legacy_customer_id IS DISTINCT FROM buyer.id
+           AND a.phone_e164 IS DISTINCT FROM buyer.phone_e164
+           AND a.phone_e164 IS DISTINCT FROM profile.contact_phone
     """
     if lock:
         query += " FOR SHARE OF p"
-    person = conn.execute(query, (normalize_code(code), actor.account_id)).fetchone()
+    person = conn.execute(query, (actor.account_id, normalize_code(code))).fetchone()
     if not person:
         raise validation("This referral code is unavailable. Try another or continue without a referral.")
     return person

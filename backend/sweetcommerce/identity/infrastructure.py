@@ -5,6 +5,7 @@ from secrets import token_bytes
 from uuid import uuid4
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from psycopg import sql
 from psycopg.errors import UniqueViolation
 
 from ..db import one
@@ -178,6 +179,50 @@ def find_password_customer(conn, username):
     """, (username,))
 
 
+def lock_sales_invitation(conn, token, now):
+    # Verify and serialize claims before checking for duplicate phone numbers or usernames.
+    return one(conn, """
+        SELECT id FROM sales_person WHERE invite_hash = %s AND invite_expires_at > %s
+            AND active AND account_id IS NULL FOR UPDATE
+    """, (token_hash(token), now))
+
+
+def register_salesperson(conn, phone, registration, password_hash):
+    account_id = uuid4()
+    conn.execute("INSERT INTO account (id, role, phone_e164) VALUES (%s, 'SALESPERSON', %s)", (account_id, phone))
+    conn.execute("""
+        INSERT INTO salesperson_profile (account_id, display_name, email, username, password_hash)
+        VALUES (%s,%s,%s,%s,%s)
+    """, (account_id, registration.name, registration.email, registration.username, password_hash))
+    return account_id
+
+
+def find_password_salesperson(conn, username):
+    return one(conn, """
+        SELECT a.id, p.password_hash FROM salesperson_profile p
+        JOIN account a ON a.id = p.account_id JOIN sales_person s ON s.account_id = a.id
+        WHERE p.username = %s AND a.role = 'SALESPERSON' AND a.status = 'ACTIVE' AND s.active
+    """, (username,))
+
+
+def lock_salesperson_credentials(conn, account_id):
+    return one(conn, """
+        SELECT p.username, p.password_hash FROM salesperson_profile p
+        JOIN account a ON a.id = p.account_id JOIN sales_person s ON s.account_id = a.id
+        WHERE a.id = %s AND a.role = 'SALESPERSON' AND a.status = 'ACTIVE' AND s.active
+        FOR SHARE OF p, a, s
+    """, (account_id,))
+
+
+def read_salesperson_profile(conn, account_id):
+    return one(conn, """
+        SELECT p.display_name, p.username, a.phone_e164 AS phone, p.email
+        FROM salesperson_profile p JOIN account a ON a.id = p.account_id
+        JOIN sales_person s ON s.account_id = a.id
+        WHERE a.id = %s AND a.role = 'SALESPERSON' AND a.status = 'ACTIVE' AND s.active
+    """, (account_id,))
+
+
 def insert_merchant_profile(conn, account_id, registration, password_hash):
     return one(conn, """
         INSERT INTO merchant_profile (account_id, display_name, email, username, password_hash)
@@ -260,20 +305,29 @@ def read_customer_avatar(conn, account_id):
     return result["avatar_webp"] if result else None
 
 
-def customer_password_hash(conn, account_id):
-    result = one(conn, "SELECT password_hash FROM customer_profile WHERE account_id = %s", (account_id,))
+_PASSWORD_PROFILES = {
+    Role.CUSTOMER: sql.Identifier("customer_profile"),
+    Role.SALESPERSON: sql.Identifier("salesperson_profile"),
+}
+
+
+def profile_password_hash(conn, role, account_id):
+    query = sql.SQL("SELECT password_hash FROM {} WHERE account_id = %s").format(_PASSWORD_PROFILES[role])
+    result = one(conn, query, (account_id,))
     return result["password_hash"] if result else None
 
 
-def update_customer_password(conn, account_id, expected_hash, new_hash):
-    return one(conn, """
-        UPDATE customer_profile SET password_hash = %s
+def update_profile_password(conn, role, account_id, expected_hash, new_hash):
+    query = sql.SQL("""
+        UPDATE {} SET password_hash = %s
         WHERE account_id = %s AND password_hash = %s RETURNING account_id
-    """, (new_hash, account_id, expected_hash)) is not None
+    """).format(_PASSWORD_PROFILES[role])
+    return one(conn, query, (new_hash, account_id, expected_hash)) is not None
 
 
 _PASSWORD_BUDGET_LOCKS = {
     PasswordAction.SIGN_IN: 3, PasswordAction.SIGN_UP: 4, PasswordAction.CHANGE: 5, PasswordAction.MERCHANT_SIGN_IN: 6,
+    PasswordAction.SALESPERSON_SIGN_IN: 7, PasswordAction.SALESPERSON_SETUP: 8,
 }
 
 
@@ -328,7 +382,11 @@ def find_session(conn, token, now):
         conn,
         """SELECT s.account_id, a.role, s.csrf_hash, s.expires_at
            FROM session s JOIN account a ON a.id = s.account_id
-           WHERE s.token_hash = %s AND s.revoked_at IS NULL AND s.expires_at > %s AND a.status = 'ACTIVE'""",
+           WHERE s.token_hash = %s AND s.revoked_at IS NULL AND s.expires_at > %s AND a.status = 'ACTIVE'
+             AND (a.role <> 'SALESPERSON' OR EXISTS (
+                 SELECT 1 FROM sales_person p JOIN salesperson_profile sp ON sp.account_id = p.account_id
+                 WHERE p.account_id = a.id AND p.active
+             ))""",
         (token_hash(token), now),
     )
 

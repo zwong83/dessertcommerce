@@ -7,6 +7,7 @@ from uuid import uuid4
 
 import pytest
 
+from conftest import insert_sales_account
 from sweetcommerce.commissions import statements
 from sweetcommerce.commissions.statement_domain import corrections, entitlement
 from sweetcommerce.identity.domain import Session
@@ -84,13 +85,14 @@ NOW = datetime(2026, 12, 31, 16, tzinfo=UTC)
 @pytest.fixture
 def team(db):
     merchant = Session(str(uuid4()), "ADMIN", "test", NOW + timedelta(days=90))
-    sales = Session(str(uuid4()), "CUSTOMER", "test", NOW + timedelta(days=90))
+    sales = Session(str(uuid4()), "SALESPERSON", "test", NOW + timedelta(days=90))
     person_id, buyer = str(uuid4()), uuid4()
     with db.transaction() as conn:
         conn.execute("""
             INSERT INTO account (id, role, phone_e164)
-            VALUES (%s, 'ADMIN', '+60123456789'), (%s,'CUSTOMER','+60123456780'), (%s,'CUSTOMER','+60123456781')
-        """, (merchant.account_id, sales.account_id, buyer))
+            VALUES (%s, 'ADMIN', '+60123456789'), (%s,'CUSTOMER','+60123456781')
+        """, (merchant.account_id, buyer))
+        insert_sales_account(conn, sales.account_id, "+60123456780")
         conn.execute("""
             INSERT INTO sales_person (id, account_id, display_name, code, active)
             VALUES (%s, %s, 'Mei', 'MEI26', true), (%s, NULL, 'Ava', 'AVA26', false)

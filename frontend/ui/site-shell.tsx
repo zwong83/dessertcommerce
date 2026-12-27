@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ReactNode } from "react";
 import { invoicesEnabled } from "../features";
+import { pageRole } from "../session-recovery";
 import { Icon, type IconName } from "./icons";
 
 type NavItem = { href: string; label: string; icon: IconName };
@@ -13,6 +14,11 @@ const shopNav: NavItem[] = [
   { href: "/events", label: "Catering", icon: "spark" },
   { href: "/orders", label: "Orders", icon: "list" },
   { href: "/cart", label: "Cart", icon: "bag" },
+];
+
+const salesNav: NavItem[] = [
+  { href: "/sales", label: "Dashboard", icon: "chart" },
+  { href: "/sales/profile", label: "My profile", icon: "user" },
 ];
 
 const merchantNav: NavItem[] = [
@@ -29,7 +35,7 @@ if (invoicesEnabled) {
 
 function currentSection(path: string, href: string) {
   if (path === href) return true;
-  if (href === "/merchant") return false;
+  if (href === "/merchant" || href === "/sales") return false;
   if (href === "/cart" && path === "/checkout") return true;
   if (href === "/merchant/work" && /^\/merchant\/(orders|events|charges|notices)(\/|$)/.test(path)) return true;
   return path.startsWith(href + "/");
@@ -53,25 +59,31 @@ export function SiteShell({ children, merchant = false, displayName, customerSig
   const path = usePathname();
   const merchantAuth = merchant && (path === "/merchant/login" || path === "/merchant/recover");
   const workspace = merchant && !merchantAuth;
+  const sales = pageRole(path) === "SALESPERSON";
+  const salesAuth = path === "/sales/login" || path === "/sales/join";
+  const storefront = !merchant && !sales;
+  const home = workspace ? "/merchant" : sales && !salesAuth ? "/sales" : "/";
+  const portal = merchant ? "Merchant portal" : sales ? "Sales portal" : null;
   return <div className={workspace ? "site-shell workspace-shell" : "site-shell"}>
     <a href="#page-content" className="skip-link">Skip to content</a>
     <header className="site-header">
-      <div className="site-header-inner">
-        <Link className="wordmark" href={workspace ? "/merchant" : "/"} aria-label={workspace ? "Gather Dessert merchant overview" : "Gather Dessert home"}>
+      <div className={sales ? "site-header-inner sales-portal" : "site-header-inner"}>
+        <Link className="wordmark" href={home} aria-label={workspace ? "Gather Dessert merchant overview" : home === "/sales" ? "Gather Dessert sales dashboard" : "Gather Dessert home"}>
           <span className="wordmark-icon"><img src="/gather-dessert-logo.webp" alt="" width={360} height={237} /></span>
-          <span>Gather Dessert{merchant && <small>Merchant portal</small>}</span>
+          <span>Gather Dessert{portal && <small>{portal}</small>}</span>
         </Link>
-        {!merchant && <Navigation items={shopNav} path={path} label="Storefront" />}
-        {merchant && <div className="site-header-actions">
+        {storefront && <Navigation items={shopNav} path={path} label="Storefront" />}
+        {sales && !salesAuth && <Navigation items={salesNav} path={path} label="Sales navigation" />}
+        {(merchant || salesAuth) && <div className="site-header-actions">
           <Link href="/" className="button button-quiet">Storefront <Icon name="arrow" size={15} /></Link>
           {workspace && <Link href="/merchant/profile" className="customer-display-name" aria-label="My account">
             <Icon name="user" size={17} /><span>My account</span>
           </Link>}
         </div>}
-        {!merchant && customerSignedIn && path !== "/login" && <Link className="customer-display-name" href="/profile" aria-label="My account">
+        {storefront && customerSignedIn && path !== "/login" && <Link className="customer-display-name" href="/profile" aria-label="My account">
           <Icon name="user" size={17} /><span>{displayName ? "Hi, " + displayName : "My account"}</span>
         </Link>}
-        {!merchant && !customerSignedIn && path === "/" && <Link className="button button-quiet site-sign-in" href="/login">Sign in</Link>}
+        {storefront && !customerSignedIn && path === "/" && <Link className="button button-quiet site-sign-in" href="/login">Sign in</Link>}
       </div>
     </header>
     {workspace && <div className="workspace-navigation">
@@ -83,6 +95,12 @@ export function SiteShell({ children, merchant = false, displayName, customerSig
     <div className="shell-body">
       <div id="page-content" className="page-content" tabIndex={-1}>{children}</div>
     </div>
-    <footer className="site-footer"><span>Gather Dessert</span><Link href={merchant ? "/" : "/merchant/login"}>{merchant ? "Customer storefront" : "Merchant sign-in"}</Link></footer>
+    <footer className="site-footer">
+      <span>Gather Dessert</span>
+      {storefront ? <nav aria-label="Staff sign-in">
+        <Link href="/sales/login">Salesperson sign-in</Link>
+        <Link href="/merchant/login">Merchant sign-in</Link>
+      </nav> : <Link href="/">Customer storefront</Link>}
+    </footer>
   </div>;
 }

@@ -121,7 +121,7 @@ def test_python_provider_matches_commercial_and_extension_operation_paths(client
     invoices = normalize(INVOICES, API)
     assert len(invoices) == 9 and not invoices & (expected | auth)
     commissions = normalize(COMMISSIONS, API)
-    assert len(commissions) == 14 and not commissions & (expected | auth | invoices)
+    assert len(commissions) == 16 and not commissions & (expected | auth | invoices)
     assert normalize(client.app.openapi()) == expected | auth | invoices | commissions
 
 

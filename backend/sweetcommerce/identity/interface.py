@@ -15,7 +15,7 @@ from ..http import SESSION_COOKIE, cookie, field_string, field_uuid, read_object
 
 _PHONE = re.compile(r"\A\+[1-9][0-9]{7,14}\Z")
 _CODE = re.compile(r"\A[0-9]{6}\Z")
-_MERCHANT_SETUP_TOKEN = re.compile(r"\A[A-Za-z0-9_-]{43}\Z")
+_SETUP_TOKEN = re.compile(r"\A[A-Za-z0-9_-]{43}\Z")
 _USERNAME = re.compile(r"\A[a-z0-9][a-z0-9_.-]{2,31}\Z", re.ASCII | re.IGNORECASE)
 _EMAIL = re.compile(r"\A[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+\Z")
 _CUSTOMER_INTENTS = {"login": Purpose.CUSTOMER_LOGIN, "signup": Purpose.CUSTOMER_SIGNUP}
@@ -121,15 +121,48 @@ def router(service: IdentityService, origin: str, *, customer_phone_verification
             raise ResourceNotFound("You haven’t added a profile picture.")
         return Response(avatar, media_type="image/webp", headers={"Cache-Control": "private, no-store"})
 
-    @api.post("/auth/customer/account/password", status_code=HTTPStatus.NO_CONTENT, operation_id="changeCustomerPassword")
-    async def change_customer_password(request: Request):
-        session = await run_in_threadpool(require_session, request, service, origin, Role.CUSTOMER, write=True)
+    async def change_password(request: Request, role: Role):
+        session = await run_in_threadpool(require_session, request, service, origin, role, write=True)
         body = await read_object(request, ["currentPassword", "newPassword"], limit=8192)
         await run_in_threadpool(
-            service.change_customer_password, session, cookie(request, SESSION_COOKIE),
+            service.change_password, session, cookie(request, SESSION_COOKIE),
             _password(body.get("currentPassword")), _new_password(body.get("newPassword")), request.state.request_id,
         )
         return Response(status_code=HTTPStatus.NO_CONTENT)
+
+    @api.post("/auth/customer/account/password", status_code=HTTPStatus.NO_CONTENT, operation_id="changeCustomerPassword")
+    async def change_customer_password(request: Request):
+        return await change_password(request, Role.CUSTOMER)
+
+    @api.post("/auth/sales/account/password", status_code=HTTPStatus.NO_CONTENT, operation_id="changeSalespersonPassword")
+    async def change_salesperson_password(request: Request):
+        return await change_password(request, Role.SALESPERSON)
+
+    @api.get("/auth/sales/account", operation_id="getSalespersonAccount")
+    def get_salesperson_account(request: Request):
+        session = require_session(request, service, origin, Role.SALESPERSON)
+        profile = service.salesperson_account(session)
+        return {
+            "displayName": profile["display_name"], "username": profile["username"],
+            "phone": profile["phone"], "email": profile["email"],
+        }
+
+    @api.post("/auth/sales/setup", status_code=HTTPStatus.CREATED, operation_id="registerSalespersonWithSetupLink")
+    async def register_salesperson_with_setup_link(request: Request):
+        require_same_origin(request, origin, 400)
+        body = await read_object(request, ["token", "registration", "phone"], limit=4096)
+        setup_token = field_string(body.get("token"), "the private invitation", _SETUP_TOKEN, 43)
+        phone = field_string(body.get("phone"), "the international phone number", _PHONE, 16)
+        registration = _registration(body.get("registration"))
+        token, session = await run_in_threadpool(service.register_salesperson_with_link, registration, phone, setup_token)
+        return _signed_in(token, session, status_code=HTTPStatus.CREATED)
+
+    @api.post("/auth/sales/login", operation_id="signInSalespersonWithPassword")
+    async def sign_in_salesperson_with_password(request: Request):
+        require_same_origin(request, origin, 400)
+        body = await read_object(request, ["username", "password"], limit=2048)
+        username, password = _username(body.get("username")), _password(body.get("password"))
+        return _signed_in(*await run_in_threadpool(service.password_sign_in, username, password, role=Role.SALESPERSON))
 
     @api.post("/auth/otp/challenges", status_code=HTTPStatus.CREATED)
     async def start_customer(request: Request):
@@ -209,7 +242,7 @@ def router(service: IdentityService, origin: str, *, customer_phone_verification
     async def register_merchant_with_setup_link(request: Request):
         require_same_origin(request, origin, 400)
         body = await read_object(request, ["setupToken", "registration", "phone"], limit=4096)
-        setup_token = field_string(body.get("setupToken"), "the merchant setup link", _MERCHANT_SETUP_TOKEN, 43)
+        setup_token = field_string(body.get("setupToken"), "the merchant setup link", _SETUP_TOKEN, 43)
         phone = field_string(body.get("phone"), "the enrolled international phone number", _PHONE, 16)
         registration = _registration(body.get("registration"))
         token, session = await run_in_threadpool(service.register_merchant_with_link, registration, phone, setup_token)

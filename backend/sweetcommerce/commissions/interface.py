@@ -21,15 +21,11 @@ def router(service, identity, origin):
 
     @routes.get("/commissions/growth", operation_id="mySalesGrowth")
     def personal_growth(request: Request):
-        return growth(request, Role.CUSTOMER)
+        return growth(request, Role.SALESPERSON)
 
     @routes.get("/admin/commissions/growth", operation_id="teamSalesGrowth")
     def team_growth(request: Request):
         return growth(request, Role.ADMIN)
-
-    @routes.get("/commissions/membership", operation_id="mySalesMembership")
-    def membership(request: Request):
-        return service.membership(require_session(request, identity, origin, Role.CUSTOMER))
 
     @routes.get("/commissions/referral", operation_id="lookupSalesReferral")
     def referral(request: Request):
@@ -38,7 +34,7 @@ def router(service, identity, origin):
 
     @routes.get("/commissions", operation_id="myCommissions")
     def mine(request: Request):
-        actor = require_session(request, identity, origin, Role.CUSTOMER)
+        actor = require_session(request, identity, origin, Role.SALESPERSON)
         return service.report(actor, request.query_params.get("month"), admin=False)
 
     @routes.get("/admin/commissions", operation_id="teamCommissions")
@@ -46,15 +42,11 @@ def router(service, identity, origin):
         actor = require_session(request, identity, origin, Role.ADMIN)
         return service.report(actor, request.query_params.get("month"), admin=True)
 
-    async def change(request, action, fields, person_id=None, *, role=Role.ADMIN):
-        actor = await run_in_threadpool(require_session, request, identity, origin, role, write=True)
+    async def change(request, action, fields, person_id=None):
+        actor = await run_in_threadpool(require_session, request, identity, origin, Role.ADMIN, write=True)
         body = await read_object(request, fields, limit=4096)
         args = (field_uuid(person_id, "the salesperson"), body) if person_id is not None else (body,)
         return await run_in_threadpool(service.change, action, actor, *args)
-
-    @routes.post("/commissions/join", operation_id="joinSalesTeam")
-    async def join(request: Request):
-        return await change(request, staff.join, ("token",), role=Role.CUSTOMER)
 
     @routes.post("/admin/commissions/people", operation_id="createSalesPerson")
     async def create_person(request: Request):

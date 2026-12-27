@@ -4,6 +4,7 @@ from sweetcommerce.enums.base import DescribedStrEnum
 
 class Role(DescribedStrEnum):
     CUSTOMER = ("CUSTOMER", "Customer account")
+    SALESPERSON = ("SALESPERSON", "Salesperson account")
     ADMIN = ("ADMIN", "Merchant administrator account")
 
 
@@ -20,3 +21,5 @@ class PasswordAction(DescribedStrEnum):
     SIGN_UP = ("PASSWORD_SIGN_UP", "Customer password registration")
     CHANGE = ("PASSWORD_CHANGE", "Account password change")
     MERCHANT_SIGN_IN = ("MERCHANT_PASSWORD_SIGN_IN", "Merchant password sign-in")
+    SALESPERSON_SIGN_IN = ("SALESPERSON_PASSWORD_SIGN_IN", "Salesperson password sign-in")
+    SALESPERSON_SETUP = ("SALESPERSON_SETUP", "Salesperson invitation registration")

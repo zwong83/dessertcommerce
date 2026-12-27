@@ -1,4 +1,4 @@
-import { loginUrl, sessionEnded } from "../session-recovery";
+import { loginUrl, pageRole, sessionEnded } from "../session-recovery";
 
 // Preserve the response body for each form's existing error handling.
 export async function sessionFetch(url: string, init?: RequestInit): Promise<Response> {
@@ -7,8 +7,7 @@ export async function sessionFetch(url: string, init?: RequestInit): Promise<Res
     const problem = await response.clone().json().catch(() => null);
     if (sessionEnded(response.status, problem?.code)) {
       const path = window.location.pathname;
-      const merchant = path === "/merchant" || path.startsWith("/merchant/");
-      window.location.replace(loginUrl(merchant, path, true));
+      window.location.replace(loginUrl(pageRole(path), path, true));
     }
   }
   return response;

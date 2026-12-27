@@ -1,7 +1,6 @@
 """Transaction boundaries for commission reports and team administration."""
 
 from ..clock import utc_now
-from ..db import one
 from ..log import LogUtil
 from ..reporting.domain import MYT
 from . import growth, staff, statements
@@ -28,13 +27,6 @@ class CommissionService:
         with self.db.transaction() as conn:
             conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
             return growth.report(conn, actor, self.clock(), query, admin=admin)
-
-    @LogUtil.operation("commissions.membership")
-    def membership(self, actor):
-        with self.db.connection() as conn:
-            return one(conn, """
-                SELECT EXISTS (SELECT 1 FROM sales_person WHERE account_id = %s AND active) AS active
-            """, (actor.account_id,))
 
     @LogUtil.operation("commissions.referral")
     def lookup(self, actor, code):

@@ -78,10 +78,12 @@ Before release, check Add to Home Screen, standalone navigation, sign-in, image 
 
 ## Sales referrals and commissions
 
-Restart **SweetCommerce Persistent** after updating. Its migration step applies `0013-sales-commissions.sql` and `0014-sales-targets.sql`. Existing orders and catering requests keep their original prices and remain unassigned.
+Restart **SweetCommerce Persistent** after updating. Migration 15 separates salesperson logins from customer accounts. Back up the database before upgrading. Apply the migration before serving the new app. A preview needs its own migrated database if production still uses schema 14.
+
+**Existing salespeople need a new setup link.** Under **Sales team**, select the existing person and choose **New setup link**. Their referral code, sales history, targets, rates, approved statements and payments stay on that record. Their customer account and orders stay separate. Sales access and new referrals pause until they finish setup. A suspended person must first be reactivated. Unused, unexpired invitations still work.
 
 1. Open **Merchant → Sales & Commissions → Sales team → Invite salesperson**. Enter the public name, a unique code, the starting month and the percentage. Send the one-time setup link privately. It expires in 72 hours. Generating a replacement invalidates the previous one.
-2. The salesperson opens the invitation and signs in or creates a personal customer account. After accepting, **Profile → My sales & commission** opens `/sales`. Share the public `/r/CODE` link or code with customers. Links use the current website address, so use an address the recipient can reach.
+2. The salesperson opens the private link while signed out and creates a dedicated username and password. Reopen the original link if the page is refreshed. Later, use **Salesperson sign-in** in the footer or `/sales/login`. Open **My referral** in `/sales` to share the public `/r/CODE` link or code with customers. Use an address the recipient can reach. Password changes and logout are under **My profile**.
 3. A customer can review, change or remove the referral at checkout or when requesting catering. A saved selection lasts up to seven days on that browser and clears after successful submission or sign-out. With browser storage blocked, enter the code manually.
 4. For catering, specify the delivery amount already included in the quote, including zero. Classify extra charges. For partial refunds involving both sales and delivery, specify the refunded delivery amount. Ambiguous amounts require review.
 5. Select a completed month in **Commissions**. Review each salesperson's breakdown and corrections before approving. Record a payment reference after paying externally. Recording the reference does not move funds.
@@ -91,6 +93,8 @@ Restart **SweetCommerce Persistent** after updating. Its migration step applies 
 In **Sales targets**, select a salesperson and set a recurring monthly goal in RM. Enter zero to clear it from a selected month. Goals are prorated by calendar day for partial months. Each salesperson sees their own progress under **My targets**. Targets and growth filters have no effect on commission calculations.
 
 The completion month in Malaysia time determines the rate. Only fully paid, completed sales qualify. Commission is the rate times monthly sales less included delivery, rounded once to the nearest sen. At 5%, RM 10,000 of sales including RM 500 delivery earns RM 475. Approved statements stay locked. Later changes appear in the first open month after the original statement using its original rate. Missing rates, unresolved allocations and negative balances block approval.
+
+See [salesperson access and migration](output/SD/salesperson-access.md) for session, permission and self-referral rules.
 
 ## Backend processes
 

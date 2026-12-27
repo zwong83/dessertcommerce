@@ -22,6 +22,7 @@ MIGRATIONS = (
     (12, "0012-product-catering-option.sql"),
     (13, "0013-sales-commissions.sql"),
     (14, "0014-sales-targets.sql"),
+    (15, "0015-salesperson-accounts.sql"),
 )
 
 

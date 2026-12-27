@@ -6,6 +6,7 @@ from uuid import uuid4
 
 import pytest
 import test_commission_statements
+from conftest import insert_sales_account
 from sweetcommerce.commissions import growth, statements
 from sweetcommerce.problems import AccessDenied
 from test_commission_earnings import COMPLETED, _entry, _order
@@ -83,14 +84,15 @@ def test_adjacent_periods_and_year_over_year_compare_distinct_myt_dates(db, team
 
 
 def test_goals_follow_the_person_and_effective_month_for_partial_dates(db, team):
-    merchant, sales, _, buyer = team
+    merchant, sales, _, _ = team
     person_id = uuid4()
-    tara = replace(sales, account_id=str(buyer))
+    tara = replace(sales, account_id=str(uuid4()))
     with db.transaction() as conn:
+        insert_sales_account(conn, tara.account_id, "+60123456782")
         conn.execute("""
             INSERT INTO sales_person (id, account_id, display_name, code, created_at)
             VALUES (%s, %s, 'Tara', 'TARA', '2026-10-01 00:00Z')
-        """, (person_id, buyer))
+        """, (person_id, tara.account_id))
         conn.execute("""
             INSERT INTO sales_target (person_id, effective_month, amount_minor, actor_id)
             SELECT id, '2026-10-01', CASE WHEN id=%s THEN 30000 ELSE 99000 END, %s FROM sales_person

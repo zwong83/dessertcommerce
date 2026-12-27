@@ -5,7 +5,7 @@ import { recoveryUrl } from "@/session-recovery";
 import { Icon } from "@/ui/icons";
 
 export default async function Storefront() {
-  if ((await storefrontSession()).ended) redirect(recoveryUrl(false));
+  if ((await storefrontSession()).ended) redirect(recoveryUrl("CUSTOMER"));
   return (
     <main className="home-page">
       <section className="hero" aria-labelledby="welcome-title">

@@ -12,12 +12,15 @@ from psycopg.errors import UniqueViolation
 from sweetcommerce.enums.problems import ProblemCode
 from sweetcommerce.log import LogUtil
 from ..clock import utc_now
+from ..commissions import staff
 from ..db import Database, iso
+from ..diagnostics.tracing import context_fields
 from ..problems import (
     AccessDenied,
     AuthenticationRequired,
     DependencyUnavailable,
     Problem,
+    validation,
 )
 from . import infrastructure as store
 from .domain import (
@@ -224,20 +227,52 @@ class IdentityService:
         return token, session
 
     @LogUtil.operation("identity.password_sign_in")
-    def password_sign_in(self, username: str, password: str) -> tuple[str, Session]:
+    def password_sign_in(self, username: str, password: str, *, role: Role = Role.CUSTOMER) -> tuple[str, Session]:
+        operation, find_account, lock_credentials = {
+            Role.CUSTOMER: (PasswordAction.SIGN_IN, store.find_password_customer, store.lock_customer_credentials),
+            Role.SALESPERSON: (PasswordAction.SALESPERSON_SIGN_IN, store.find_password_salesperson,
+                               store.lock_salesperson_credentials),
+        }[role]
         with self._db.transaction() as conn:
-            self._reserve_password_attempt(conn, PasswordAction.SIGN_IN, username)
-            account = store.find_password_customer(conn, username)
+            self._reserve_password_attempt(conn, operation, username)
+            account = find_account(conn, username)
         if not password_matches(password, account["password_hash"] if account else None):
             raise Problem(ProblemCode.CREDENTIALS_INVALID, HTTPStatus.UNAUTHORIZED, "The username or password is incorrect.")
 
         token = store.base64url(token_bytes(32))
         with self._db.transaction() as conn:
-            credentials = store.lock_customer_credentials(conn, account["id"])
+            credentials = lock_credentials(conn, account["id"])
             if not credentials or credentials["password_hash"] != account["password_hash"] or credentials["username"] != username:
                 raise Problem(ProblemCode.CREDENTIALS_INVALID, HTTPStatus.UNAUTHORIZED, "The username or password is incorrect.")
-            session = self._open_session(conn, account["id"], Role.CUSTOMER, token, self._now(), PasswordAction.SIGN_IN, str(uuid4()))
+            request_id = context_fields().get("request_id") or str(uuid4())
+            session = self._open_session(conn, account["id"], role, token, self._now(), operation, request_id)
         return token, session
+
+    @LogUtil.operation("identity.register_salesperson_with_link")
+    def register_salesperson_with_link(self, registration: Registration, phone: str, setup_token: str) -> tuple[str, Session]:
+        with self._db.transaction() as conn:
+            self._reserve_password_attempt(conn, PasswordAction.SALESPERSON_SETUP, registration.username)
+        token = store.base64url(token_bytes(32))
+        with self._db.transaction() as conn:
+            if not store.lock_sales_invitation(conn, setup_token, self._now()):
+                raise validation("This invitation is unavailable. Ask the merchant for a new link.")
+            try:
+                account_id = store.register_salesperson(conn, phone, registration, hash_password(registration.password))
+            except UniqueViolation:
+                raise Problem(ProblemCode.REGISTRATION_CONFLICT, HTTPStatus.CONFLICT,
+                              "This phone or username is already registered for sales.") from None
+            now = self._now()
+            request_id = context_fields().get("request_id") or str(uuid4())
+            session = self._open_session(conn, account_id, Role.SALESPERSON, token, now, PasswordAction.SALESPERSON_SETUP, request_id)
+            staff.join(conn, session, now, {"token": setup_token})
+        return token, session
+
+    def salesperson_account(self, session: Session) -> dict[str, str | None]:
+        with self._db.connection() as conn:
+            profile = store.read_salesperson_profile(conn, session.account_id)
+        if not profile:
+            raise _unauthenticated()
+        return profile
 
     @LogUtil.operation("identity.merchant_password_sign_in")
     def merchant_password_sign_in(self, username: str, password: str) -> tuple[str, Session]:
@@ -315,21 +350,22 @@ class IdentityService:
         with self._db.connection() as conn:
             return store.read_customer_avatar(conn, session.account_id)
 
-    @LogUtil.operation("identity.change_customer_password")
-    def change_customer_password(self, session: Session, token: str, current: str, new: str, request_id: str) -> None:
+    @LogUtil.operation("identity.change_password")
+    def change_password(self, session: Session, token: str, current: str, new: str, request_id: str) -> None:
         with self._db.transaction() as conn:
             self._reserve_password_attempt(conn, PasswordAction.CHANGE, session.account_id)
-            stored_hash = store.customer_password_hash(conn, session.account_id)
+            stored_hash = store.profile_password_hash(conn, session.role, session.account_id)
         if stored_hash is None:
             raise AccessDenied("This account does not have a password to change.")
         if not password_matches(current, stored_hash):
             raise Problem(ProblemCode.CURRENT_PASSWORD_INCORRECT, HTTPStatus.UNPROCESSABLE_ENTITY, "Your current password is incorrect.")
         new_hash = hash_password(new)
         with self._db.transaction() as conn:
-            if not store.update_customer_password(conn, session.account_id, stored_hash, new_hash):
+            if not store.update_profile_password(conn, session.role, session.account_id, stored_hash, new_hash):
                 raise Problem(ProblemCode.PASSWORD_CHANGED, HTTPStatus.CONFLICT, "Your password changed. Try again with your current password.")
             now = self._now()
-            if store.find_session(conn, token, now) is None:
+            active = store.find_session(conn, token, now)
+            if not active or str(active["account_id"]) != session.account_id or active["role"] != session.role:
                 raise _unauthenticated()
             store.revoke_other_sessions(conn, session.account_id, token, now)
             store.audit_sign_in(conn, session.account_id, PasswordAction.CHANGE, now, request_id)

@@ -1,6 +1,7 @@
 "use client";
 
 import { useLoadingToast } from "@/ui/loading-toast";
+import { loginUrl } from "../session-recovery";
 
 import { ErrorMessage } from "./error-message";
 
@@ -100,7 +101,7 @@ export function useEventCommands(session: Session) {
 
   return {
     busy: sending || refreshing, locked: sending || refreshing || !!pending, notice,
-    login: session.role === "ADMIN" ? "/merchant/login" : "/login",
+    login: loginUrl(session.role),
     json, send, showError, refresh, retry: pending ? () => void execute(pending, true) : undefined,
   };
 }

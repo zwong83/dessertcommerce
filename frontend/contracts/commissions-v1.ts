@@ -34,23 +34,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/commissions/membership": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Check customer access to the sales workspace. */
-        get: operations["mySalesMembership"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/commissions/referral": {
         parameters: {
             query?: never;
@@ -62,23 +45,6 @@ export interface paths {
         get: operations["lookupSalesReferral"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/commissions/join": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Customer accepts a single-use invitation. */
-        post: operations["joinSalesTeam"];
         delete?: never;
         options?: never;
         head?: never;
@@ -238,6 +204,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/auth/sales/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create salesperson credentials with a single-use private invitation. */
+        post: operations["registerSalespersonWithSetupLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/sales/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Sign in as an active salesperson. */
+        post: operations["signInSalespersonWithPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/sales/account": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the current salesperson's private profile. */
+        get: operations["getSalespersonAccount"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/auth/sales/account/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Verify the current password and revoke other sessions. */
+        post: operations["changeSalespersonPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -316,9 +350,6 @@ export interface components {
             code: string;
             displayName: string;
         };
-        Membership: {
-            active: boolean;
-        };
         Ok: {
             /** @constant */
             ok: true;
@@ -377,6 +408,34 @@ export interface components {
             /** Format: date */
             previousTo: string;
             people: components["schemas"]["GrowthPerson"][];
+        };
+        SalesRegistration: {
+            /** @description Name shown on the salesperson's private profile. */
+            name: string;
+            /** Format: email */
+            email?: string;
+            /** @description Case-insensitive salesperson login. */
+            username: string;
+            /** @description At least one lowercase ASCII letter, uppercase ASCII letter, ASCII digit and ASCII punctuation symbol. */
+            password: string;
+        };
+        SalesSession: {
+            /** Format: uuid */
+            accountId: string;
+            /** @enum {string} */
+            role: "SALESPERSON";
+            csrfToken: string;
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        SalesAccount: {
+            /** @description Name shown on the salesperson's private profile. */
+            displayName: string;
+            /** @description Case-insensitive salesperson login. */
+            username: string;
+            phone: string;
+            /** Format: email */
+            email: string | null;
         };
     };
     responses: never;
@@ -449,35 +508,6 @@ export interface operations {
             };
         };
     };
-    mySalesMembership: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Membership"];
-                };
-            };
-            /** @description Access, validation, stale statement or service error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
     lookupSalesReferral: {
         parameters: {
             query: {
@@ -496,43 +526,6 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Referral"];
-                };
-            };
-            /** @description Access, validation, stale statement or service error */
-            default: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/problem+json": components["schemas"]["Problem"];
-                };
-            };
-        };
-    };
-    joinSalesTeam: {
-        parameters: {
-            query?: never;
-            header: {
-                "X-CSRF-Token": string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    token: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Ok"];
                 };
             };
             /** @description Access, validation, stale statement or service error */
@@ -884,6 +877,146 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Ok"];
                 };
+            };
+            /** @description Access, validation, stale statement or service error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    registerSalespersonWithSetupLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    token: string;
+                    phone: string;
+                    registration: components["schemas"]["SalesRegistration"];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesSession"];
+                };
+            };
+            /** @description Access, validation, stale statement or service error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    signInSalespersonWithPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Case-insensitive salesperson login. */
+                    username: string;
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesSession"];
+                };
+            };
+            /** @description Access, validation, stale statement or service error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    getSalespersonAccount: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SalesAccount"];
+                };
+            };
+            /** @description Access, validation, stale statement or service error */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    changeSalespersonPassword: {
+        parameters: {
+            query?: never;
+            header: {
+                "X-CSRF-Token": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    currentPassword: string;
+                    /** @description At least one lowercase ASCII letter, uppercase ASCII letter, ASCII digit and ASCII punctuation symbol. */
+                    newPassword: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Access, validation, stale statement or service error */
             default: {

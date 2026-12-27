@@ -2,35 +2,40 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import type { components } from "../../contracts/customer-auth-v1";
-import { loginUrl, recoveryUrl, sessionEnded, type CustomerDestination } from "../../session-recovery";
+import { loginUrl, recoveryUrl, sessionEnded, type CustomerDestination, type SessionRole } from "../../session-recovery";
 import { readSessionProbe, type BackendRead } from "./backend-client";
 import { ApiProblem } from "./problem";
 import { sessionCookieName } from "./request";
 
-// Share a single profile check between the home page and its header per render.
-export const storefrontSession = cache(async () => {
-  if ((await cookies()).get(sessionCookieName)?.value) {
-    try {
-      const profile = await readSessionProbe<components["schemas"]["CustomerProfile"]>("auth/customer/profile");
-      return { profile, ended: false };
-    } catch (error) {
-      if (!(error instanceof ApiProblem)) throw error;
-      return { profile: null, ended: sessionEnded(error.status, error.code) };
-    }
-  }
-  return { profile: null, ended: false };
-});
-
-export async function requirePageSession(role: "CUSTOMER" | "ADMIN", destination?: CustomerDestination) {
-  const login = loginUrl(role === "ADMIN", destination);
-  if (!(await cookies()).get(sessionCookieName)?.value) redirect(login);
+// Share one session check per render between the shell and the page guard.
+export const pageSession = cache(async () => {
+  if (!(await cookies()).get(sessionCookieName)?.value) return { session: null, ended: false };
   try {
     const session = await readSessionProbe<BackendRead<"getSession">>("session");
-    if (session.role === role) return session;
+    return { session, ended: false };
   } catch (error) {
     if (!(error instanceof ApiProblem)) throw error;
-    if (sessionEnded(error.status, error.code)) redirect(recoveryUrl(role === "ADMIN", destination));
-    if (error.status !== 403) throw error;
+    if (sessionEnded(error.status, error.code)) return { session: null, ended: true };
+    if (error.status === 403) return { session: null, ended: false };
+    throw error;
   }
-  redirect(login);
+});
+
+export const storefrontSession = cache(async () => {
+  try {
+    const { session, ended } = await pageSession();
+    if (session?.role !== "CUSTOMER") return { profile: null, ended };
+    const profile = await readSessionProbe<components["schemas"]["CustomerProfile"]>("auth/customer/profile");
+    return { profile, ended: false };
+  } catch (error) {
+    if (!(error instanceof ApiProblem)) throw error;
+    return { profile: null, ended: sessionEnded(error.status, error.code) };
+  }
+});
+
+export async function requirePageSession(role: SessionRole, destination?: CustomerDestination) {
+  const { session, ended } = await pageSession();
+  if (ended) redirect(recoveryUrl(role, destination));
+  if (session?.role !== role) redirect(loginUrl(role, destination));
+  return session;
 }
