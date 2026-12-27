@@ -1,0 +1,57 @@
+.sales-invite-page { padding-bottom: 1rem; }
+.sales-invite-back { display: inline-flex; align-items: center; gap: .5rem; min-height: 44px; margin-bottom: 1rem; font-size: .875rem; font-weight: 600; text-decoration: none; }
+.sales-invite-back > svg { transform: rotate(180deg); }
+.sales-invite-back:hover { text-decoration: underline; }
+.sales-invite-layout { display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); border: 1px solid var(--line); border-radius: var(--radius); background: var(--paper); box-shadow: var(--shadow); }
+.sales-invite-intro { padding: clamp(1.5rem, 4vw, 3.5rem); background: var(--blush); border-radius: calc(var(--radius) - 1px) 0 0 calc(var(--radius) - 1px); }
+.sales-invite-badge { display: inline-flex; align-items: center; gap: .45rem; padding: .4rem .7rem; border: 1px solid var(--line); background: var(--paper); border-radius: 2rem; font-size: .75rem; font-weight: 700; }
+.sales-invite-mark { position: relative; display: grid; place-items: center; width: 4.5rem; height: 4.5rem; margin: 1.9rem 0 1.25rem; border-radius: 1.4rem; background: var(--accent); transform: rotate(-6deg); }
+.sales-invite-mark > svg { transform: rotate(6deg); }
+.sales-invite-mark > span { display: grid; place-items: center; position: absolute; right: -.6rem; top: -.4rem; width: 1.85rem; height: 1.85rem; border: 3px solid var(--blush); border-radius: 50%; background: var(--gold); }
+.sales-invite-page h1 { font-size: clamp(2rem, 3.4vw, 3.3rem); line-height: 1.1; letter-spacing: -.035em; }
+.sales-invite-lead { margin-top: 1rem; max-width: 40ch; color: var(--muted); line-height: 1.6; }
+.sales-invite-benefits { display: grid; gap: 1.25rem; padding: 1.75rem 0 0; margin: 1.75rem 0 0; border-top: 1px solid var(--line); list-style: none; }
+.sales-invite-mobile-benefits { display: none; }
+.sales-invite-benefits li { display: flex; gap: .85rem; align-items: flex-start; }
+.sales-invite-benefit-icon { display: grid; place-items: center; width: 2.65rem; height: 2.65rem; border: 1px solid var(--line); border-radius: .85rem; background: var(--paper); flex: none; }
+.sales-invite-benefits h2 { font: 700 .95rem/1.5 system-ui, sans-serif; letter-spacing: 0; }
+.sales-invite-benefits p { max-width: 43ch; margin-top: .2rem; font-size: .875rem; color: var(--muted); line-height: 1.6; }
+.sales-invite-panel { display: flex; flex-direction: column; justify-content: center; min-width: 0; padding: clamp(1.5rem, 4vw, 3.5rem); }
+.sales-invite-steps { display: flex; align-items: flex-start; list-style: none; margin: 0 0 2.5rem; padding: 0; gap: .9rem; font-size: .8rem; color: var(--muted); }
+.sales-invite-steps li { display: flex; align-items: center; gap: .55rem; flex: 1; font-weight: 600; }
+.sales-invite-steps li + li::before { content: ""; width: clamp(.6rem, 2vw, 2.5rem); height: 1px; background: var(--line); flex: none; margin-right: .25rem; }
+.sales-invite-steps li > span { display: grid; place-items: center; width: 1.8rem; height: 1.8rem; border-radius: 50%; border: 1px solid var(--line); background: var(--soft); flex: none; font-size: .8rem; }
+.sales-invite-steps li[aria-current] { color: var(--ink); }
+.sales-invite-steps li[aria-current] > span { background: var(--ink); border-color: var(--ink); color: var(--paper); }
+.sales-invite-steps li[data-complete="true"] > span { background: var(--blush); }
+.sales-invite-state { display: flex; flex-direction: column; align-items: flex-start; gap: 1rem; min-width: 0; }
+.sales-invite-state > .tile-icon { width: 3.3rem; height: 3.3rem; background: var(--blush); }
+.sales-invite-state h2 { font-size: clamp(1.65rem, 2.4vw, 2.1rem); letter-spacing: -.025em; }
+.sales-invite-state > p:not(.eyebrow) { max-width: 44ch; color: var(--muted); font-size: .95rem; line-height: 1.65; }
+.sales-invite-state > :is(a.button, button) { display: inline-flex; justify-content: center; align-items: center; gap: .75rem; min-height: 48px; padding: .85rem 1rem; border-radius: .75rem; margin-top: .4rem; }
+.sales-invite-state > .sales-invite-primary { width: 100%; }
+.sales-invite-state > .sales-invite-helper { font-size: .8rem; width: 100%; text-align: center; max-width: none; }
+.sales-invite-account { display: flex; align-items: center; gap: .8rem; width: 100%; padding: 1rem; border: 1px solid var(--line); border-radius: .8rem; background: var(--soft); }
+.sales-invite-account > span { display: grid; place-items: center; width: 2.6rem; height: 2.6rem; background: var(--blush); border-radius: 50%; flex: none; }
+.sales-invite-account div { min-width: 0; }
+.sales-invite-account small { display: block; color: var(--muted); margin-bottom: .2rem; }
+.sales-invite-account strong { display: block; overflow-wrap: anywhere; }
+.sales-invite-note { display: flex; gap: .65rem; align-items: flex-start; margin-top: 2rem; padding-top: 1.3rem; border-top: 1px solid var(--line); color: var(--muted); }
+.sales-invite-note > svg { flex: none; margin-top: .15rem; }
+.sales-invite-note p { font-size: .8rem; line-height: 1.65; max-width: 48ch; }
+.sales-invite-state .sales-invite-note { margin-top: 0; }
+@media (max-width: 54rem) {
+  .sales-invite-layout { grid-template-columns: minmax(0, 1fr); }
+  .sales-invite-intro { border-radius: calc(var(--radius) - 1px) calc(var(--radius) - 1px) 0 0; }
+  .sales-invite-mark, .sales-invite-desktop-benefits { display: none; }
+  .sales-invite-page h1 { margin-top: 1.1rem; }
+  .sales-invite-mobile-benefits { display: grid; gap: 1rem; margin: 0; padding: 1.5rem; border-top: 1px solid var(--line); }
+  .sales-invite-panel { border-top: 1px solid var(--line); }
+  .sales-invite-steps { margin-bottom: 1.75rem; }
+}
+@media (max-width: 24rem) {
+  .sales-invite-intro, .sales-invite-panel { padding: 1.25rem; }
+  .sales-invite-steps { gap: .5rem; font-size: .75rem; }
+  .sales-invite-steps li { gap: .4rem; }
+  .sales-invite-steps li + li::before { display: none; }
+}

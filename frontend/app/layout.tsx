@@ -12,6 +12,7 @@ import "./customer-ordering.css";
 import "../ui/merchant-product-wizard.css";
 import "../ui/catalogue-list.css";
 import "../ui/page-recovery.css";
+import "../ui/sales-invitation.css";
 
 export const metadata: Metadata = {
   title: "Gather Dessert",
