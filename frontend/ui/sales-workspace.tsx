@@ -7,6 +7,7 @@ import { combine, income, type GrowthQuery, type GrowthReport } from "./sales-gr
 import { GrowthCharts } from "./sales-growth-charts";
 import { SalesFilters, SalesMetrics, SalesRanking } from "./sales-performance";
 import { SalesTargets } from "./sales-targets";
+import { Select } from "./select";
 
 export type SalesView = "overview" | "performance" | "commission" | "team" | "targets";
 export type SalesProps = DashboardProps & { data: GrowthReport; view: SalesView; query: GrowthQuery };
@@ -37,10 +38,10 @@ export function SalesWorkspace({ initial, data, admin, csrfToken, pending, navig
     <div className="cc-row sg-title">
       <h1>{admin ? "Sales & Commissions" : "My sales & commission"}</h1>
       {admin ? view !== "team" && data.people.length > 0 &&
-        <select aria-label="Salesperson" value={selected ? selected.id : ""} onChange={e => setPersonId(e.target.value)}>
+        <Select className="cc-filter-select" aria-label="Salesperson" value={selected ? selected.id : ""} onChange={e => setPersonId(e.target.value)}>
           <option value="">All salespeople</option>
           {data.people.map(p => <option key={p.id} value={p.id}>{p.displayName} · {p.code}</option>)}
-        </select> : <b>{me.displayName} · {me.code}</b>}
+        </Select> : <b>{me.displayName} · {me.code}</b>}
     </div>
     <nav className="sg-nav" aria-label="Sales workspace">
       {(Object.keys(tabs) as SalesView[]).map(key => <button key={key} type="button" disabled={pending}

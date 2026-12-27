@@ -12,7 +12,7 @@ import {
 } from "react";
 import { Icon } from "./icons";
 
-type Option = ReactElement<ComponentProps<"option">>;
+type Option = ReactElement<ComponentProps<"option"> & { "data-description"?: string }>;
 type Props = Omit<ComponentProps<"select">, "multiple" | "size" | "ref">;
 const emptyOption = "__empty_option__";
 
@@ -118,9 +118,14 @@ export function Select({
                   disabled={option.props.disabled}
                   className="select-option"
                 >
-                  <SelectPrimitive.ItemText>
-                    {option.props.children}
-                  </SelectPrimitive.ItemText>
+                  <span className="select-option-copy">
+                    <SelectPrimitive.ItemText>
+                      {option.props.children}
+                    </SelectPrimitive.ItemText>
+                    {option.props["data-description"] && <span className="select-option-description">
+                      {option.props["data-description"]}
+                    </span>}
+                  </span>
                   <SelectPrimitive.ItemIndicator>
                     <Icon name="check" size={16} />
                   </SelectPrimitive.ItemIndicator>
