@@ -1,4 +1,4 @@
-"""Private FastAPI service for the password-protected Vercel test site."""
+"""Private FastAPI service for the Vercel test site."""
 
 import os
 import sys

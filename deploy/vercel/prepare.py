@@ -60,7 +60,6 @@ def prepare() -> Path:
         next_config.read_text(encoding="utf-8").replace('new URL("../", import.meta.url)', 'new URL("./", import.meta.url)'),
         encoding="utf-8",
     )
-    copy(HERE / "proxy.ts", web / "proxy.ts")
 
     for name in ("pyproject.toml", "uv.lock"):
         copy(ROOT / name, api / name)

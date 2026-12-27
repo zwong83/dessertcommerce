@@ -4,8 +4,9 @@ This is a personal test deployment. It runs the storefront and FastAPI on
 [Vercel Services](https://vercel.com/docs/services) and uses a separate
 [Neon Free](https://neon.com/pricing) PostgreSQL database. No existing customer
 accounts, payments, orders, or uploads are copied. Use fictional data only.
-The site requires a separate tester password. The API is reachable from the
-web service through a private binding. Small uploads are encrypted and saved
+The storefront opens directly. Customer and merchant accounts use the app's
+sign-in pages. The API is reachable from the web service through a private
+binding. Small uploads are encrypted and saved
 in the test database so they survive function restarts.
 
 ## Prepare the test accounts and project
@@ -35,7 +36,6 @@ Configure these runtime variables in the **test project only**:
 | `DATABASE_URL` | The direct TLS connection for `sweetcommerce_api` |
 | `SWEETCOMMERCE_WORKER_DATABASE_URL` | The direct TLS connection for `sweetcommerce_worker` |
 | `SWEETCOMMERCE_IDENTITY_KEY` | A new 32-byte random key encoded as unpadded URL-safe base64 (43 characters) |
-| `SWEETCOMMERCE_TEST_SITE_PASSWORD` | A new random URL-safe tester password of at least 24 characters |
 | `SWEETCOMMERCE_LOG_DIR` | `/tmp/sweetcommerce-logs` |
 
 Store secrets privately. Keep the identity key with the database backup;
@@ -57,8 +57,8 @@ For a manual deployment from an isolated upload folder, run
 `.cache`. Link and deploy that folder with the same Vercel CLI commands.
 Database migrations remain a separate step for either deployment method.
 
-Verify the domain prompts for the tester password (username `tester`) and
-loads the storefront after sign-in. Create a merchant setup link locally
+Verify the storefront opens without a browser password prompt and account
+pages require customer or merchant sign-in. Create a merchant setup link locally
 using the migration URL and the documented
 `sweetcommerce.identity.merchant_setup` command. Use a test phone such as
 `+60000000001`. Publish a sample product, register a dummy customer, and
