@@ -1,4 +1,4 @@
-.event-request-page { width: min(100%, 74rem); }
+.event-request-page { width: 100%; }
 .event-request-breadcrumb { display: flex; align-items: center; gap: .6rem; color: var(--muted); font-size: .85rem; margin-bottom: 1.7rem; }
 .event-request-breadcrumb a { display: inline-flex; align-items: center; min-height: 44px; }
 .event-request-header { margin-bottom: 2rem; max-width: 46rem; }

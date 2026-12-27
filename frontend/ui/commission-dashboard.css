@@ -1,0 +1,152 @@
+.commissions {
+  --cc-rose: #942643;
+  --cc-green: #16553b;
+  --cc-soft: #ffe7db;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin-inline: auto;
+  gap: 1rem;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+  container-type: inline-size;
+}
+.commissions .page-heading { align-items: center; margin-bottom: .35rem; }
+.commissions h1 { font-size: clamp(2.05rem, 4.5vw, 3.25rem); }
+.commissions h2 { font-size: 1.55rem; margin: 0; }
+.commissions :is(.eyebrow, .cc-row) + h2 { margin-top: .45rem; }
+.commissions p, .commissions small { font-size: .89rem; color: var(--muted); }
+.commissions p:not(.eyebrow) { margin-top: .45rem; }
+.commissions .eyebrow { color: var(--ink); font-size: .75rem; }
+.commissions .cc-note { color: var(--ink); background: var(--cc-soft); padding: .8rem .95rem; border-radius: .75rem; font-size: .89rem; margin-top: .9rem; }
+.commissions button { font-size: .9rem; padding-inline: .85rem; max-width: 100%; }
+.commissions button[aria-pressed=true].button-secondary { background: var(--accent); }
+.commissions :is(button, input, select, label, .actions) { min-width: 0; }
+.commissions form { margin: 1rem 0 0; }
+.commissions .page-heading form { margin: 0; }
+.commissions label { font-size: .88rem; flex: 1 1 8.5rem; }
+.commissions input { width: 100%; margin-top: .3rem; }
+.commissions input, .commissions select { font-size: 1rem; font-weight: 450; }
+.commissions select, .commissions summary { cursor: pointer; }
+.commissions summary, .cc-details { padding-block: .65rem; display: list-item; min-height: 44px; font-size: .9rem; font-weight: 650; }
+.cc-details { display: block; width: fit-content; }
+.commissions dialog { width: min(92vw, 28rem); background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); color: inherit; padding: 1.5rem; }
+.commissions dialog::backdrop { background: #2a071574; }
+.commissions dialog form { display: grid; gap: .8rem; }
+.commissions dialog .actions { justify-content: flex-end; }
+.cc-description, .cc-copy, .cc-card > .actions { margin-top: .8rem; }
+.cc-copy .actions { margin-top: .8rem; }
+.cc-copy strong { font: bold 1.15rem ui-monospace, monospace; letter-spacing: .1em; }
+.cc-copy p:empty { display: none; }
+.cc-row, .cc-delta { display: flex; align-items: center; gap: .65rem; flex-wrap: wrap; }
+.cc-row { justify-content: space-between; }
+.cc-line, .cc-total { margin-top: .75rem; }
+.cc-total { font-weight: 750; border-top: 1px solid var(--line); padding-top: .7rem; }
+.cc-row > strong { margin-inline-start: auto; }
+.cc-pill { display: inline-flex; align-items: center; gap: .4rem; background: #fff0ba; color: #664104; padding: .32rem .7rem; border-radius: 2rem; font-size: .8rem; font-weight: 680; }
+.cc-pill::before { content: ""; width: .45rem; height: .45rem; background: currentColor; border-radius: 50%; }
+.cc-pill[data-done=true], .cc-change[data-up=true] { color: var(--cc-green); background: #e2f1e2; }
+.cc-card { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.4rem; min-width: 0; }
+.cc-summary, .cc-stats, .cc-charts, .cc-split, .cc-selected, .cc-settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+.cc-split { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.cc-settings { min-width: 0; }
+.cc-summary { grid-template-columns: 1.05fr 1.35fr; }
+.cc-hero { background: var(--ink); border-color: var(--ink); color: var(--paper); display: flex; flex-direction: column; justify-content: space-between; gap: 1rem; }
+.cc-hero .eyebrow { color: #ffd0c7; }
+.cc-hero small { color: #ffe6d9; }
+.cc-amount { display: block; margin: .65rem 0; font: bold clamp(2.1rem, 4.5vw, 3.1rem)/1.1 var(--serif); letter-spacing: -.035em; }
+.cc-hero footer { border-top: 1px solid #8a4750; padding-top: .9rem; }
+.cc-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cc-stats .cc-card:first-child { background: var(--cc-soft); }
+.cc-stats strong { display: block; font: bold 1.75rem var(--serif); margin-top: .4rem; }
+.commissions table { margin-top: .8rem; font-size: .9rem; }
+.commissions th, .commissions td { text-align: right; padding: .8rem .5rem; }
+.commissions th { font-size: .78rem; color: var(--muted); background: var(--soft); }
+.commissions td:first-child, .commissions th:first-child { text-align: left; }
+.commissions td small { display: block; font-size: .8rem; }
+.commissions tr:last-child td { border: 0; }
+.cc-table td:first-child b { font-size: .97rem; }
+.cc-charts { grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr); }
+.cc-charts:has(details[open]) { align-items: start; }
+.cc-charts .cc-card { display: flex; flex-direction: column; }
+.cc-charts h2 { font-size: 1.42rem; }
+.cc-charts p { font-size: .85rem; }
+.cc-charts select { font-weight: 600; font-size: .88rem; padding: .45rem .6rem; }
+.cc-delta { margin: .55rem 0 .3rem; }
+.cc-delta strong { font-size: 1.2rem; }
+.cc-change { font-size: .79rem; background: var(--cc-soft); color: #81223c; border-radius: .5rem; padding: .3rem .5rem; font-weight: 650; }
+.cc-plot { margin: 1rem 0 0 3rem; position: relative; flex: auto; min-height: 11rem; }
+.cc-graph, .cc-mark { position: absolute; inset: 0 0 2.5rem; pointer-events: none; }
+.cc-graph svg { width: 100%; height: 100%; display: block; overflow: visible; }
+.cc-axis { position: absolute; width: 100%; border-top: 1px dashed var(--line); color: var(--muted); font-size: .76rem; }
+.cc-axis span { position: absolute; right: calc(100% + 6px); top: -.65rem; white-space: nowrap; }
+.cc-months { position: absolute; inset: 0; display: flex; }
+.cc-months button { background: transparent; color: var(--muted); padding: 0; border: 0; flex: 1; display: flex; align-items: end; justify-content: center; font-size: .8rem; position: relative; border-radius: .4rem; }
+.cc-months button:hover:not(:disabled), .cc-months button:focus-visible { background: #fe8f9519; }
+.cc-short { line-height: 1.9rem; min-width: min(100%, 2.25rem); }
+.cc-months [aria-pressed=true] .cc-short { background: var(--ink); color: var(--paper); border-radius: .5rem; }
+.cc-mark i { position: absolute; width: 11px; height: 11px; border: 2px solid var(--cc-rose); background: var(--paper); border-radius: 50%; transform: translate(-50%, 50%); left: 50%; }
+.cc-months :is([aria-pressed=true], button:hover, button:focus-visible) .cc-mark i { background: var(--ink); border-color: var(--paper); box-shadow: 0 0 0 3px var(--accent); width: 14px; height: 14px; }
+.cc-readout { position: absolute; bottom: calc(100% + 11px); background: var(--ink); color: white; white-space: nowrap; padding: .3rem .6rem; border-radius: .45rem; display: none; z-index: 1; }
+.cc-months button:nth-child(-n+2) .cc-readout { left: 0; }
+.cc-months button:nth-last-child(-n+2) .cc-readout { right: 0; }
+.cc-months :is(button:hover, button:focus-visible) .cc-readout { display: block; }
+.cc-figures { margin-top: .4rem; }
+.cc-figures summary { color: var(--muted); font-size: .83rem; }
+.cc-figures :is(td, th) { padding-block: .4rem; }
+.cc-mix { display: grid; grid-template-columns: 42% minmax(0, 1fr); align-items: center; gap: 1rem; margin: auto 0; padding-top: 1rem; }
+.cc-donut { position: relative; display: grid; place-content: center; text-align: center; aspect-ratio: 1; max-width: 11.25rem; width: 100%; justify-self: center; }
+.cc-donut svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.cc-donut strong { font: bold 2.1rem var(--serif); }
+.cc-donut small { font-size: .78rem; }
+.cc-key { padding: .8rem 0; }
+.cc-key + .cc-key { border-top: 1px solid var(--line); }
+.cc-key .cc-row { font-size: .86rem; gap: .25rem; }
+.cc-key strong { font-size: 1.04rem; display: block; margin-top: .2rem; }
+.cc-swatch { width: 11px; height: 11px; display: inline-block; border-radius: 3px; margin-right: .4rem; }
+.cc-rose { background: var(--cc-rose); }
+.cc-coral { background: var(--accent); }
+.cc-ochre { background: #e3a00d; }
+.cc-pine { background: #347456; }
+.cc-rank { font-size: .9rem; margin: 1rem 0 .45rem; }
+.cc-track { height: .8rem; display: flex; background: #f7eadb; overflow: hidden; border-radius: .75rem; }
+.cc-track i { display: block; }
+.cc-payment { margin: 1.25rem 0 .6rem; height: 1.2rem; }
+.cc-payment i + i { box-shadow: inset 2px 0 var(--paper); }
+.cc-base { margin: 1rem 0 .4rem; height: .7rem; }
+@container (max-width: 60rem) {
+  .cc-charts { grid-template-columns: minmax(0, 1.17fr) minmax(0, 1fr); }
+  .cc-card { padding: 1rem; }
+  .cc-mix { grid-template-columns: 38% minmax(0, 1fr); gap: .75rem; }
+}
+@container (max-width: 50rem) {
+  .cc-summary, .cc-split, .cc-charts { grid-template-columns: minmax(0, 1fr); }
+  .cc-stats { gap: .5rem; }
+  .cc-stats .cc-card { padding: .75rem; }
+  .cc-stats strong { font-size: 1.35rem; }
+  .cc-charts h2 { font-size: 1.3rem; }
+  .cc-table thead { position: absolute; overflow: hidden; width: 1px; height: 1px; clip-path: inset(50%); }
+  .cc-table, .cc-table tbody, .cc-table tr { display: block; }
+  .cc-table tr { border-top: 1px solid var(--line); padding: .75rem 0; }
+  .commissions .cc-table td { padding: .25rem 0; display: flex; justify-content: space-between; align-items: center; gap: .5rem; border: 0; }
+  .cc-table td:first-child { flex-wrap: wrap; }
+  .cc-table td[data-col]::before { content: attr(data-col); font-size: .82rem; color: var(--muted); flex: none; }
+}
+@container (max-width: 38rem) {
+  .cc-stats { grid-template-columns: minmax(0, 1fr); }
+  .cc-stats .cc-card { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: space-between; align-items: center; }
+  .cc-stats strong { margin: 0; }
+  .cc-row { gap: .5rem; }
+  .cc-line, .cc-total { font-size: .92rem; }
+  .commissions .page-heading form { width: 100%; }
+}
+@container (max-width: 28rem) {
+  .cc-plot { margin-left: 2.35rem; }
+  .cc-months button { font-size: .75rem; }
+  .cc-key strong { font-size: .95rem; }
+  .cc-donut strong { font-size: 1.65rem; }
+  .cc-key .cc-row { font-size: .8rem; }
+  .cc-charts select { font-size: 1rem; }
+  .cc-card form label:first-child { flex-basis: 100%; }
+}

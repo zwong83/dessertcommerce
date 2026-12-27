@@ -260,6 +260,24 @@ function RefundDisposition({ intent, review, commands }: { intent: Refund; revie
   );
 }
 
+export function refundReservation(data: FormData, expectedVersion: number): JsonInput<"reserveRefund"> {
+  const reservation: JsonInput<"reserveRefund"> = {
+    receiptId: requiredText(data, "receipt", "the receipt"),
+    amountMinor: requireAmount(data, "amount"),
+    expectedVersion,
+    reason: requiredText(data, "reason", "the refund reason"),
+  };
+  const delivery = formText(data, "delivery");
+  if (delivery) {
+    const portion = priceInSen(delivery);
+    if (portion === null || portion > reservation.amountMinor) {
+      throw new Error("Enter a delivery portion from zero to the refund amount with up to two decimal places.");
+    }
+    reservation.deliveryMinor = portion;
+  }
+  return reservation;
+}
+
 function RefundPanel({ review, commands }: { review: Review; commands: StandardCommands }) {
   const { charge, recentReceipts, refundIntents } = review;
   return (
@@ -274,15 +292,16 @@ function RefundPanel({ review, commands }: { review: Review; commands: StandardC
       </li>)}</ul>
       {charge.allowedActions.includes("RESERVE_REFUND") && recentReceipts.length > 0 && <CommandForm commands={commands}
         legend="Reserve funds for a refund" submit="Reserve refund" onSubmit={(data, form) => {
-          const receiptId = requiredText(data, "receipt", "the receipt");
           commands.json<"reserveRefund">({
             path: "admin/charges/" + charge.id + "/refund-intents",
-            json: { receiptId, amountMinor: requireAmount(data, "amount"), expectedVersion: charge.version, reason: requiredText(data, "reason", "the refund reason") },
+            json: refundReservation(data, charge.version),
           }, () => { form.reset(); return "Refund reserved. Use this same reservation to record the verified payout outcome."; });
         }}>
         <SelectField name="receipt" options={[["", "Choose a verified receipt"], ...recentReceipts.map(item =>
           [item.id, money(item.amountMinor) + " · " + localTime(item.occurredAt)] as const)]}>Receipt to refund</SelectField>
         <Field name="amount" inputMode="decimal" required>Refund amount (MYR)</Field>
+        <Field name="delivery" inputMode="decimal" aria-describedby="refund-delivery-help">Delivery included in refund (MYR, optional)</Field>
+        <p id="refund-delivery-help">Enter 0 if none of the refund is for delivery. Leaving this blank on a partial refund may hold commission approval.</p>
         <Field name="reason" maxLength={500} required>Refund reason</Field>
         <Confirm>I confirm the receipt and amount to reserve.</Confirm>
       </CommandForm>}

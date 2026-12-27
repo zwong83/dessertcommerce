@@ -3,7 +3,7 @@
   --order-control-size: 3rem;
   --order-gap: 1.25rem;
   --order-padding: clamp(1rem, 2.5vw, 1.5rem);
-  width: min(100%, 74rem);
+  width: 100%;
 }
 
 :is(.customer-shop-page, .customer-cart-page, .event-request-page) :is(.button, button, input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"])) {
@@ -50,7 +50,7 @@
   max-height: 45dvh;
   overflow-y: auto;
 }
-.cart-summary-inner { width: min(100%, 74rem); margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 1.5rem; }
+.cart-summary-inner { width: 100%; margin-inline: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: 1.5rem; }
 .cart-summary-description h2 { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; font-size: 1.35rem; }
 .cart-summary-description h2 span { font: 650 .8rem system-ui, sans-serif; padding: .3rem .6rem; background: var(--blush); border-radius: 2rem; }
 .cart-summary-description p { font-size: .8rem; color: var(--muted); margin-top: .4rem; }

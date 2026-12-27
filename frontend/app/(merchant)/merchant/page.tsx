@@ -1,6 +1,5 @@
 import Link from "next/link";
 import { requirePageSession } from "@/server/http/page-session";
-import { Logout } from "@/ui/logout";
 import { Icon, type IconName } from "@/ui/icons";
 
 const tasks: { href: string; title: string; description: string; icon: IconName }[] = [
@@ -13,7 +12,7 @@ const tasks: { href: string; title: string; description: string; icon: IconName 
 ];
 
 export default async function MerchantWorkspace() {
-  const session = await requirePageSession("ADMIN");
+  await requirePageSession("ADMIN");
   return (
     <main>
       <header className="workspace-banner"><p className="eyebrow"><Icon name="grid" size={16} /> Gather Dessert operations</p>
@@ -23,9 +22,6 @@ export default async function MerchantWorkspace() {
       <nav aria-label="Merchant operations" className="workspace-grid">{tasks.map(task => <Link className="workspace-card" href={task.href} key={task.href} prefetch={false}>
         <span className="tile-icon"><Icon name={task.icon} /></span><div className="card-copy"><h3>{task.title}</h3><p>{task.description}</p></div><Icon name="arrow" size={17} />
       </Link>)}</nav>
-      <div className="pagination">
-      <Logout csrfToken={session.csrfToken} login="/merchant/login" />
-      </div>
     </main>
   );
 }

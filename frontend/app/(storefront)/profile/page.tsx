@@ -14,7 +14,10 @@ export default async function CustomerProfilePage({ searchParams }: { searchPara
   const session = await requirePageSession("CUSTOMER", "/profile");
   const { section } = await searchParams;
   const active = sections.find(item => item.id === section) ?? sections[0];
-  const profile = await readBackend<CustomerAccount>("auth/customer/account");
+  const [profile, membership] = await Promise.all([
+    readBackend<CustomerAccount>("auth/customer/account"),
+    readBackend<{ active: boolean }>("commissions/membership"),
+  ]);
 
   return <main className="account-page">
     <h1>My account</h1>
@@ -26,6 +29,7 @@ export default async function CustomerProfilePage({ searchParams }: { searchPara
             aria-current={active.id === item.id ? "page" : undefined}>
             <Icon name={item.icon} size={18} />{item.label}
           </Link>)}
+          {membership.active && <Link href="/sales"><Icon name="percent" size={18} />My sales &amp; commission</Link>}
         </nav>
         <Logout csrfToken={session.csrfToken} login="/login" label="Log out" />
       </aside>

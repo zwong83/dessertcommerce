@@ -36,6 +36,7 @@ from ..capacity.infrastructure import (
 from ..capacity.order import allocate_capacity, bump_capacity_impact, lock_capacity_dates
 from ..db import Database, iso
 from ..clock import utc_now
+from ..commissions.staff import resolve_referral
 from ..problems import Problem, validation
 from . import infrastructure as store
 from .domain import (
@@ -134,6 +135,7 @@ class OrderService:
 
         def run(conn):
             conn.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ")
+            resolve_referral(conn, actor, checkout.get("referralCode"))
             now = database_time(conn, self.clock)
             review_id = str(uuid4())
             expires_at = iso(datetime.fromisoformat(now) + self.review_ttl)
@@ -166,14 +168,15 @@ class OrderService:
         def run(conn):
             result = command(
                 conn, actor_id, SUBMIT_OPERATION, context, [checkout, submission],
-                lambda: self._submit(conn, actor_id, checkout, submission, context),
+                lambda: self._submit(conn, actor, checkout, submission, context),
             )
             now = datetime.fromisoformat(database_time(conn, self.clock))
             return store.own_order(conn, actor_id, result["orderId"], now, self.duitnow_qr_url, self.whatsapp_url)
 
         return self._checkout_transaction(run)
 
-    def _submit(self, conn, actor_id: str, checkout: dict, submission: dict, context: CapacityCommand) -> dict:
+    def _submit(self, conn, actor, checkout: dict, submission: dict, context: CapacityCommand) -> dict:
+        actor_id = uuid(actor.account_id)
         review_id = submission["reviewId"]
         payment_method = submission["paymentMethod"]
         terms_version = submission["termsVersion"]
@@ -189,6 +192,8 @@ class OrderService:
             return {"orderId": str(order["id"])}
         if review["status"] != "OPEN":
             raise store.stale_review()
+        # An already submitted review keeps its original credit, even after suspension.
+        sales_person_id = resolve_referral(conn, actor, checkout.get("referralCode"))
         fulfilment = checkout["fulfilment"]
         if payment_method not in review_payment_methods(fulfilment):
             raise validation("Cash is available for pickup only.")
@@ -225,7 +230,7 @@ class OrderService:
         created_at = iso(instant)
         deadline = iso(instant + PROOF_WINDOW) if status == OrderStatus.PENDING_PROOF else None
         store.insert_order(conn, order_id, actor_id, checkout, submission, saved,
-                           status=status, date=date, deadline=deadline, created_at=created_at)
+                           status=status, date=date, deadline=deadline, created_at=created_at, sales_person_id=sales_person_id)
 
         if deadline is None:
             bump_capacity_impact(conn, [date])

@@ -12,10 +12,11 @@ from sweetcommerce.enums.work import WorkKind
 from ..capacity.infrastructure import database_time, lock_capacity_dates
 from ..capacity.order import bump_capacity_impact
 from ..catalogue.infrastructure import read_product
+from ..commissions.staff import resolve_referral
 from ..db import one, rows
 from ..problems import Problem, validation
 from ..settlement.infrastructure import enqueue_work
-from .domain import DAY, instant, local_day, missing, wire
+from .domain import DAY, check_lead_time, instant, local_day, missing, wire
 
 
 def now_at(conn, clock):
@@ -47,7 +48,8 @@ def get_event(conn, event_id, account_id=None):
     return event
 
 
-def submission(conn, actor_id, key, request, now, check):
+def submission(conn, actor, key, request, now):
+    actor_id = actor.account_id
     digest = hashlib.sha256(json.dumps(request, sort_keys=True, ensure_ascii=False).encode()).digest()
     # Shared command locking protects the usual replay path. The durable unique
     # constraint also protects replays when the short-lived receipt was pruned.
@@ -59,16 +61,19 @@ def submission(conn, actor_id, key, request, now, check):
             raise Problem(ProblemCode.IDEMPOTENCY_CONFLICT, HTTPStatus.CONFLICT, "Use a new key for a different event request.")
         return existing["id"], False
 
-    check(request, now)
-    snapshot = catering_snapshot(conn, request)
+    check_lead_time(request, now)
+    # The code belongs to the replay digest, never to the public request snapshot.
+    details = request.copy()
+    sales_person_id = resolve_referral(conn, actor, details.pop("referralCode", None))
+    snapshot = catering_snapshot(conn, details)
     event_id = uuid4()
     conn.execute("""
         INSERT INTO event_application
             (id, event_number, account_id, submission_intent_id, submission_digest, status, event_date,
-             start_at, expected_end_at, setup_ready_at, request_snapshot, created_at, updated_at)
-        VALUES (%s, %s, %s, %s, %s, 'APPLIED', %s, %s, %s, %s, %s, %s, %s)
+             start_at, expected_end_at, setup_ready_at, request_snapshot, created_at, updated_at, sales_person_id)
+        VALUES (%s, %s, %s, %s, %s, 'APPLIED', %s, %s, %s, %s, %s, %s, %s, %s)
     """, (event_id, f"EV-{event_id.hex.upper()}", actor_id, key, digest, request["eventDate"], request["startAt"],
-          request["expectedEndAt"], request["setupReadyAt"], Jsonb(snapshot), now, now))
+          request["expectedEndAt"], request["setupReadyAt"], Jsonb(snapshot), now, now, sales_person_id))
     return event_id, True
 
 

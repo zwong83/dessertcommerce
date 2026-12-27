@@ -4,14 +4,14 @@ import { Select } from "@/ui/select";
 import Link from "next/link";
 import { useState } from "react";
 import { Time } from "./order-details";
-import { Confirm } from "./standard-forms";
+import { Confirm, SelectField } from "./standard-forms";
 import { formText, label, money, type Session } from "./standard-model";
 import { ExtraInvoiceLines, QuoteDetails } from "./event-details";
 import { EventFeedback, EventField, EventForm, EventTextArea, EventTimeField, useEventCommands, useEventDeadline, type EventCommands } from "./event-forms";
 import { AlternateSchedule, EventCapacity, QuoteEditor, RescheduleEditor } from "./event-planning";
 import {
   balanceCutoff, canReschedule, equipmentCheckPayload, equipmentOutPayload, eventChargeNames, eventChargePath, eventDateTime,
-  eventText, extrasPayload, merchantCancellationOptions, merchantCancellationPayload, type EventInput, type MerchantEvent,
+  eventText, extraChargeTypes, extrasPayload, merchantCancellationOptions, merchantCancellationPayload, type EventInput, type MerchantEvent,
 } from "./event-model";
 
 type Action = EventInput<"changeEventBooking">;
@@ -115,6 +115,9 @@ function ExtrasEditor({ event, commands, run }: { event: MerchantEvent } & Actio
     <p>List each agreed charge. Payment is due 48 hours after the recorded event end.</p>
     {rows.map((row, index) => <fieldset key={row}>
       <legend>Extra {index + 1}</legend>
+      <SelectField name={"kind-" + row} options={[["", "Choose a charge type"], ...Object.entries(extraChargeTypes)]}>
+        Charge type
+      </SelectField>
       <EventField name={"item-" + row} maxLength={120} required>Item or service</EventField>
       <EventTextArea name={"reason-" + row} max={500}>Reason for this charge</EventTextArea>
       <EventField name={"amount-" + row} inputMode="decimal" maxLength={10} required>Amount (MYR)</EventField>

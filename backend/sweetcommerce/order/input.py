@@ -3,13 +3,14 @@ from datetime import UTC, datetime
 
 from sweetcommerce.constants import CartLimits, IntegerLimits
 from ..capacity.domain import FulfilmentMode, date_millis
+from ..commissions.staff import normalize_code
 from ..problems import validation
 from ..values import field_string, field_uuid
 from .domain import PaymentMethod
 
 CHECKOUT_FIELDS = (
     "items", "requestedHandoffAt", "fulfilment", "cartVersion", "contactName", "phone",
-    "address", "notificationEmail",
+    "address", "notificationEmail", "referralCode",
 )
 SUBMIT_FIELDS = (*CHECKOUT_FIELDS, "paymentMethod", "termsVersion", "reviewId")
 
@@ -109,6 +110,8 @@ def _checkout(body: dict) -> dict:
         result["address"] = _delivery_address(body.get("address"))
     if "notificationEmail" in body:
         result["notificationEmail"] = _text(body["notificationEmail"], "the notification email", 254, EMAIL)
+    if "referralCode" in body:
+        result["referralCode"] = normalize_code(body["referralCode"])
     return result
 
 

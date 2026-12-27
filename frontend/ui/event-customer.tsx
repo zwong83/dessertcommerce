@@ -12,6 +12,8 @@ import type { CountryCode } from "libphonenumber-js";
 import { internationalPhone } from "./account-phone";
 import { EventRequestFields, EventRequestGuide } from "./event-request-fields";
 import { CateringCataloguePicker } from "./event-catalogue-picker";
+import { ReferralField, useReferral } from "./referral-field";
+import { consumeReferral, recoveryValue, restoreSubmission } from "./referral-model";
 import { prepareMutation, readStandard, StandardProblem } from "./standard-api";
 import { Confirm } from "./standard-forms";
 import { label, money, proofIssue, proofTypes, uuid, type Proof, type Session, type TransferAnswer } from "./standard-model";
@@ -35,7 +37,8 @@ export function EventRequestForm({ session, minimumDate }: { session: Session; m
   const router = useRouter();
   const commands = useEventCommands(session);
   const storageKey = "sweetcommerce.event-request." + session.accountId;
-  const [restored, setRestored] = useState<string>();
+  const referral = useReferral(session.accountId);
+  const [restored, setRestored] = useState<ReturnType<typeof restoreSubmission>>();
   const [checking, setChecking] = useState(false);
   const [noOutcome, setNoOutcome] = useState(false);
   const [ready, setReady] = useState(false);
@@ -47,8 +50,7 @@ export function EventRequestForm({ session, minimumDate }: { session: Session; m
 
   useEffect(() => {
     try {
-      const key = sessionStorage.getItem(storageKey);
-      if (key && uuid.test(key)) setRestored(key);
+      setRestored(restoreSubmission(sessionStorage.getItem(storageKey)));
     } catch {
       // The form still works when browser storage is unavailable.
     } finally {
@@ -64,8 +66,9 @@ export function EventRequestForm({ session, minimumDate }: { session: Session; m
     }
   }
 
-  function open(id: string) {
+  function open(id: string, code?: string) {
     setOpening(true);
+    consumeReferral(session.accountId, code);
     router.replace("/events/" + encodeURIComponent(id));
     clearSavedKey();
     return "Event request received.";
@@ -82,7 +85,7 @@ export function EventRequestForm({ session, minimumDate }: { session: Session; m
       if (active.accountId !== session.accountId || active.role !== session.role) throw new Error("Sign in to the account that sent the request.");
       const id = await requestOutcome(key);
       if (id) {
-        open(id);
+        open(id, restored?.code);
         found = true;
       } else {
         setNoOutcome(true);
@@ -101,7 +104,7 @@ export function EventRequestForm({ session, minimumDate }: { session: Session; m
     {opening ? <LoadingToast>Opening your event request…</LoadingToast> : restored ? <section>
       <h2>Check your previous submission</h2>
       <p>Look up the result before starting another request.</p>
-      <button type="button" disabled={checking} onClick={() => void recover(restored)}>Check request outcome</button>
+      <button type="button" disabled={checking} onClick={() => void recover(restored.key)}>Check request outcome</button>
       {checking && <LoadingToast>Checking request outcome…</LoadingToast>}
       {noOutcome && <div role="status">
         <p>There is no recorded outcome for this submission yet. <Link href="/events">Check your event requests</Link> before starting another.</p>
@@ -117,24 +120,26 @@ export function EventRequestForm({ session, minimumDate }: { session: Session; m
         const normalizedPhone = internationalPhone(phone, country);
         if (!normalizedPhone) throw new Error("Enter a valid contact phone number for the selected country code.");
         data.set("phone", normalizedPhone);
-        const json = requestPayload(data, new Date(), selections);
+        const { referralCode } = referral.input();
+        const json = requestPayload(data, new Date(), selections, referralCode);
         const mutation = prepareMutation({ path: "events", json });
         try {
-          sessionStorage.setItem(storageKey, mutation.key);
+          sessionStorage.setItem(storageKey, recoveryValue(mutation.key, referralCode));
         } catch {
           // If storage is unavailable, retry remains available on this page.
         }
-        commands.send<EventBooking>(mutation, result => open(result.id), {
+        commands.send<EventBooking>(mutation, result => open(result.id, referralCode), {
           refresh: false,
           rejected: clearSavedKey,
           recover: async () => {
             const id = await requestOutcome(mutation.key);
-            return id ? open(id) : undefined;
+            return id ? open(id, referralCode) : undefined;
           },
         });
       }}>
       <CateringCataloguePicker selections={selections} onChange={setSelections} />
       <EventRequestFields minimumDate={minimumDate} country={country} onCountryChange={setCountry} phone={phone} onPhoneChange={setPhone} />
+      <div className="event-request-card"><ReferralField referral={referral} disabled={commands.locked} /></div>
     </EventForm><EventRequestGuide /></div></>}
   </>;
 }

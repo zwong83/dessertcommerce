@@ -1137,6 +1137,7 @@ export interface components {
             reviewId: string;
             /** Format: email */
             notificationEmail?: string;
+            referralCode?: string;
         } & unknown;
         Charge: {
             /** Format: uuid */
@@ -1236,6 +1237,7 @@ export interface components {
             notificationEmail?: string;
             /** @description Optional products from the shared published catalogue. Product IDs must be unique. Each quantity must meet its current catering minimum; omission or an empty list permits a custom catering request. Merchant quotation determines the payable price. */
             catalogueItems?: components["schemas"]["CateringCatalogueItem"][];
+            referralCode?: string;
         };
         Equipment: {
             name: string;
@@ -1275,6 +1277,8 @@ export interface components {
             balanceGraceEndsAt: string;
             schedule: components["schemas"]["EventSchedule"];
             serviceSummary: string;
+            /** @description Delivery included in the final quote total in sen. */
+            deliveryFeeMinor?: number;
         };
         Event: {
             /** Format: uuid */
@@ -1299,6 +1303,8 @@ export interface components {
                     reason: string;
                     amountMinor: number;
                     item: string;
+                    /** @enum {string} */
+                    kind?: "PRODUCT" | "DELIVERY" | "OTHER";
                 }[];
             }[];
             effectiveBalanceDueAt: string | null;
@@ -1639,6 +1645,8 @@ export interface components {
                     reason: string;
                     amountMinor: number;
                     item: string;
+                    /** @enum {string} */
+                    kind?: "PRODUCT" | "DELIVERY" | "OTHER";
                 }[];
             }[];
             effectiveBalanceDueAt: string | null;
@@ -3015,6 +3023,8 @@ export interface operations {
                     };
                     schedule: components["schemas"]["EventSchedule"];
                     serviceSummary: string;
+                    /** @description Delivery included in the final quote total in sen. */
+                    deliveryFeeMinor?: number;
                 };
             };
         };
@@ -3069,6 +3079,8 @@ export interface operations {
                         reason: string;
                         amountMinor: number;
                         item: string;
+                        /** @enum {string} */
+                        kind?: "PRODUCT" | "DELIVERY" | "OTHER";
                     }[];
                     /** Format: date-time */
                     at?: string;
@@ -3388,6 +3400,7 @@ export interface operations {
                     address?: components["schemas"]["Address"];
                     /** Format: email */
                     notificationEmail?: string;
+                    referralCode?: string;
                 } & unknown;
             };
         };
@@ -3431,6 +3444,7 @@ export interface operations {
                     amountMinor: number;
                     expectedVersion: number;
                     reason: string;
+                    deliveryMinor?: number;
                 };
             };
         };

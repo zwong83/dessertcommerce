@@ -27,6 +27,7 @@ PORT_OPERATIONS = {
 COMMERCIAL = json.loads((ROOT / "output/SD/contracts/sweetcommerce-v1.0.4.1.openapi.json").read_text())
 CUSTOMER_AUTH = json.loads((ROOT / "output/SD/contracts/customer-auth-v1.openapi.json").read_text())
 INVOICES = json.loads((ROOT / "output/SD/contracts/event-invoices-v1.openapi.json").read_text())
+COMMISSIONS = json.loads((ROOT / "output/SD/contracts/commissions-v1.openapi.json").read_text())
 
 
 def _paths(document):
@@ -119,7 +120,9 @@ def test_python_provider_matches_commercial_and_extension_operation_paths(client
     assert len(auth) == 13 and not expected & auth
     invoices = normalize(INVOICES, API)
     assert len(invoices) == 9 and not invoices & (expected | auth)
-    assert normalize(client.app.openapi()) == expected | auth | invoices
+    commissions = normalize(COMMISSIONS, API)
+    assert len(commissions) == 14 and not commissions & (expected | auth | invoices)
+    assert normalize(client.app.openapi()) == expected | auth | invoices | commissions
 
 
 @pytest.mark.parametrize(("path", "operation"), [

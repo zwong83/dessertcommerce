@@ -3,6 +3,7 @@ import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 import { pythonInterpreter, startPython, syncPythonDependencies, waitForExit } from "./python-runtime";
 import { initializeRun, observeChild } from "./logging-runtime";
+import { privatePhone } from "./private-phone";
 const logger = initializeRun();
 logger.log("INFO", "service.started", { operation: "persistent.start" });
 
@@ -33,25 +34,32 @@ function freeLoopbackPort() {
 }
 
 async function main() {
-  const code = process.env.SWEETCOMMERCE_SYNTHETIC_OTP;
-  if (!code || !/^\d{6}$/.test(code)) throw new Error("Set SWEETCOMMERCE_SYNTHETIC_OTP to a six-digit value for this local development session.");
+  const phone = process.argv.includes("--phone") ? privatePhone() : undefined;
   const {
     SWEETCOMMERCE_MIGRATION_DATABASE_URL: migrationDsn,
     DATABASE_URL: apiDsn,
     SWEETCOMMERCE_WORKER_DATABASE_URL: workerDsn,
     SWEETCOMMERCE_IDENTITY_KEY: identityKey,
+    SWEETCOMMERCE_SYNTHETIC_OTP: code,
     ...environment
   } = process.env;
+  if (!phone && (!code || !/^\d{6}$/.test(code))) throw new Error("Set SWEETCOMMERCE_SYNTHETIC_OTP to a six-digit value for this local development session.");
   if (!identityKey || !/^[A-Za-z0-9_-]{43}$/.test(identityKey)) {
     throw new Error("A stable local identity key is required.");
   }
 
-  const port = Number(process.env.SWEETCOMMERCE_LOCAL_PORT ?? 3000);
-  if (!Number.isInteger(port) || port < 1024 || port > 65535) throw new Error("Invalid local port.");
-
+  const next = fileURLToPath(new URL("../node_modules/next/dist/bin/next", import.meta.url));
+  const localPort = Number(process.env.SWEETCOMMERCE_LOCAL_PORT ?? 3000);
+  if (!Number.isInteger(localPort) || localPort < 1024 || localPort > 65535) throw new Error("Invalid local port.");
   const migrationUrl = localDatabaseUrl(migrationDsn, "sweetcommerce_migration");
   const apiUrl = localDatabaseUrl(apiDsn, "sweetcommerce_api");
   const workerUrl = localDatabaseUrl(workerDsn, "sweetcommerce_worker");
+  if (phone) {
+    const build = observeChild(logger, spawn(process.execPath, [next, "build", "frontend"], {
+      env: { ...environment, NEXT_TELEMETRY_DISABLED: "1" }, stdio: "inherit",
+    }), "web.build");
+    if (await waitForExit(build)) throw new Error("Could not build the phone app.");
+  }
   await syncPythonDependencies();
   if (process.platform === "win32" && ["", "5432"].includes(new URL(migrationUrl).port)) {
     const postgres = observeChild(logger, spawn(pythonInterpreter(), [
@@ -64,8 +72,10 @@ async function main() {
   }), "migration.run");
   if (await waitForExit(migration)) throw new Error("Cannot migrate the local database.");
 
-  const apiPort = await freeLoopbackPort();
-  const origin = "http://127.0.0.1:" + port;
+  const port = phone ? await freeLoopbackPort() : localPort;
+  let apiPort = await freeLoopbackPort();
+  while (apiPort === port) apiPort = await freeLoopbackPort();
+  const origin = phone?.origin ?? "http://127.0.0.1:" + port;
   const api = observeChild(logger, startPython("sweetcommerce", [], {
     ...environment,
     NODE_ENV: "development",
@@ -74,8 +84,12 @@ async function main() {
     DATABASE_URL: apiUrl,
     SWEETCOMMERCE_IDENTITY_KEY: identityKey,
     SWEETCOMMERCE_ORIGIN: origin,
-    SWEETCOMMERCE_OTP_MODE: "synthetic",
-    SWEETCOMMERCE_SYNTHETIC_OTP: code,
+    ...(phone ? {
+      SWEETCOMMERCE_PRIVATE_PHONE: "true",
+      SWEETCOMMERCE_TERMS_VERSION: "phone-test-v1",
+      SWEETCOMMERCE_TERMS_TEXT: "Private test orders only. No real payment or fulfilment.",
+      SWEETCOMMERCE_PICKUP_DISPLAY: "Test pickup point",
+    } : { SWEETCOMMERCE_OTP_MODE: "synthetic", SWEETCOMMERCE_SYNTHETIC_OTP: code }),
   }), "api.run");
   const worker = observeChild(logger, startPython("sweetcommerce.worker", [], {
     ...environment,
@@ -83,9 +97,9 @@ async function main() {
     SWEETCOMMERCE_NOTICE_MODE: "synthetic",
     SWEETCOMMERCE_WORKER_DATABASE_URL: workerUrl,
   }), "worker.run");
-  const productionBuild = process.env.SWEETCOMMERCE_LOCAL_WEB_MODE === "production";
+  const productionBuild = !!phone || process.env.SWEETCOMMERCE_LOCAL_WEB_MODE === "production";
   const web = observeChild(logger, spawn(process.execPath, [
-    fileURLToPath(new URL("../node_modules/next/dist/bin/next", import.meta.url)),
+    next,
     productionBuild ? "start" : "dev", "frontend", "--hostname", "127.0.0.1", "--port", String(port),
   ], {
     stdio: "inherit",
@@ -98,6 +112,12 @@ async function main() {
   }), "web.run");
 
   const children = [api, worker, web];
+  if (phone) {
+    children.push(observeChild(logger, spawn(phone.cli, phone.args(port), {
+      env: environment, stdio: "inherit",
+    }), "phone.serve"));
+    process.stdout.write("Private phone address once Serve is ready: " + origin + "\n");
+  }
   const exits = children.map(waitForExit);
   const stop = () => children.forEach((child) => child.kill("SIGTERM"));
   process.once("SIGINT", stop);

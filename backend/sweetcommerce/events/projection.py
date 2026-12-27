@@ -3,7 +3,7 @@ from sweetcommerce.enums.settlement import ChargeCategory, ChargeState
 from ..db import one, rows
 from ..settlement import infrastructure as settlement
 from . import infrastructure as store
-from .domain import ACTIVE_EVENT, BOOKING_STATES, DAY, PRE_TRANSFER, wire
+from .domain import ACTIVE_EVENT, BOOKING_STATES, DAY, PRE_TRANSFER, QUOTE_BILLING_FIELDS, wire
 
 OUTCOMES = {
     EventStatus.CANCELLED: "The event was cancelled.",
@@ -30,7 +30,7 @@ def quote_view(quote):
         "termsVersion": quote["terms_version"], "termsText": snapshot["termsText"],
         "packageSummary": snapshot["packageSummary"], "serviceSummary": snapshot["serviceSummary"],
         "equipment": snapshot["equipment"], "extraChargeTerms": snapshot["extraChargeTerms"],
-        **{key: snapshot[key] for key in ("invoiceLines", "billingName", "billingAddress") if key in snapshot},
+        **{key: snapshot[key] for key in QUOTE_BILLING_FIELDS if key in snapshot},
         "schedule": quote_schedule(quote),
     }
 

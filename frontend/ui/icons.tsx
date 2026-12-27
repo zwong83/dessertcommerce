@@ -1,4 +1,5 @@
 const paths = {
+  percent: "M5 19 19 5M10 7a3 3 0 1 1-6 0 3 3 0 1 1 6 0M20 17a3 3 0 1 1-6 0 3 3 0 1 1 6 0",
   warning: "M12 3 2 21h20L12 3Zm0 6v5m0 3v.01",
   arrow: "M5 12h14m-6-6 6 6-6 6",
   bag: "M5 8h14l1 13H4L5 8Zm4 2V6a3 3 0 0 1 6 0v4",

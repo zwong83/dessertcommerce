@@ -7,6 +7,8 @@ import { fileURLToPath } from "node:url";
 import { setTimeout as delay } from "node:timers/promises";
 import sharp from "sharp";
 import type { components, operations } from "../frontend/contracts/commercial-v1";
+import type { GrowthReport } from "../frontend/ui/sales-growth-model";
+import type { CommissionReport, Invite } from "../frontend/ui/commission-model";
 import { invoicesEnabled } from "../frontend/features";
 import { createCart } from "../tests/legacy-backend/cart/service";
 import { createIdentity } from "../tests/legacy-backend/identity/service";
@@ -229,6 +231,20 @@ async function verifyBridge() {
         Cookie: adminLogin.headers.get("set-cookie")!.split(";", 1)[0],
         "X-CSRF-Token": (await adminLogin.json()).csrfToken,
       };
+      const salesperson = {
+        Origin: origin,
+        Cookie: other.headers.get("set-cookie")!.split(";", 1)[0],
+        "X-CSRF-Token": (await other.json()).csrfToken,
+      };
+      const referralCode = "BRIDGE26";
+      const invite = await expectJson<Invite>(await request("POST", "/admin/commissions/people", {
+        displayName: "Bridge sales", code: referralCode, rateBps: 500, month: myt.format(new Date(now)).slice(0, 7),
+      }, writeHeaders(), admin), 200, "Invite a salesperson");
+      await expectStatus(await request("POST", "/commissions/join", { token: invite.token }, writeHeaders(), salesperson),
+        200, "Accept the private invitation");
+      await expectStatus(await web("/api/v1/commissions", { headers }), 403, "Reject unrelated customer");
+      const lookup = await web("/api/v1/commissions/referral?code=" + referralCode, { headers });
+      assert.deepEqual(await lookup.json(), { displayName: "Bridge sales", code: referralCode });
       const draft = await request("POST", "/admin/products", { name: "Binary fixture" }, { "Idempotency-Key": randomUUID() }, admin);
       await expectStatus(draft, 201, "Create the merchant product draft");
       const draftId = (await draft.json()).id;
@@ -305,7 +321,7 @@ async function verifyBridge() {
       assert.equal(reviewingOrder.charge?.id, order.charge.id);
       await confirmReceipt(reviewingOrder.charge, standardProof, "Standard pickup");
 
-      let currentOrder = await readOrder();
+      const currentOrder = await readOrder();
       assert.equal(currentOrder.status, "ACCEPTED");
       assert.equal(currentOrder.charge?.state, "PAID");
       const allocation = () => db.api.query("SELECT state FROM capacity_allocation WHERE order_id = $1", [order.id]);
@@ -314,22 +330,43 @@ async function verifyBridge() {
         ["START_PREPARATION", "PREPARING"], ["MARK_READY", "READY"],
         ["HANDOFF", "HANDED_OFF"], ["COMPLETE", "COMPLETED"],
       ] as const;
-      for (const [action, status] of actions) {
-        const body: operations["changeStandardOrder"]["requestBody"]["content"]["application/json"] = { action };
-        const previousVersion = currentOrder.version;
-        currentOrder = await expectJson<Order>(await request(
-          "POST", `/admin${orderPath}/actions`, body, writeHeaders(previousVersion), admin,
-        ), 200, `Standard pickup ${action}`);
-        assert.equal(currentOrder.status, status, action);
-        assert.ok(currentOrder.version > previousVersion, action);
+      async function fulfilPickup(pickupOrder: Order) {
+        for (const [action, status] of actions) {
+          const body: operations["changeStandardOrder"]["requestBody"]["content"]["application/json"] = { action };
+          const previousVersion = pickupOrder.version;
+          pickupOrder = await expectJson<Order>(await request(
+            "POST", `/admin/orders/${pickupOrder.id}/actions`, body, writeHeaders(previousVersion), admin,
+          ), 200, `Standard pickup ${action}`);
+          assert.equal(pickupOrder.status, status, action);
+          assert.ok(pickupOrder.version > previousVersion, action);
+        }
       }
+      await fulfilPickup(currentOrder);
       const completed = await readOrder();
       assert.equal(completed.status, "COMPLETED");
       assert.ok(completed.readyAt && completed.handoffAt && Date.parse(completed.readyAt) <= Date.parse(completed.handoffAt));
       assert.deepEqual((await allocation()).rows, [{ state: "USED" }], "Pickup completion retains consumed production capacity");
       process.stdout.write("Standard DuitNow pickup passed proof review, private proof download, receipt replay, and fulfilment through completion.\n");
 
+      const remaining = await expectJson<{ version: number }>(await request("GET", "/cart", undefined), 200, "Refresh the cart");
+      const replenished = await expectJson<{ version: number }>(
+        await request("PUT", "/cart/items/" + variant, { quantity: 2 }, writeHeaders(remaining.version)),
+        200, "Add a second tart");
+      const referred = { ...checkout, cartVersion: replenished.version, referralCode };
+      const { reviewId } = await expectJson<{ reviewId: string }>(
+        await request("POST", "/checkout/review", referred, writeHeaders()), 200, "Review a referred pickup");
+      const second = await expectJson<Order>(await request("POST", "/orders", {
+        ...referred, reviewId, termsVersion: terms.version, paymentMethod: "DUITNOW",
+      }, writeHeaders()), 201, "Submit a referred pickup");
+      assert.equal(second.totalMinor, order.totalMinor, "The referral keeps the same customer price");
+      const readSecond = () => web("/api/v1/orders/" + second.id, { headers })
+        .then(response => expectJson<Order>(response, 200, "Read a referred pickup"));
+      const secondProof = await submitProof(second.charge!, "Referred pickup");
+      await confirmReceipt((await readSecond()).charge!, secondProof, "Referred pickup");
+      await fulfilPickup(await readSecond());
+
       const eventRequest: components["schemas"]["EventRequest"] = {
+        referralCode,
         eventDate: eventDay,
         startAt: eventDay + "T13:00:00+08:00",
         expectedEndAt: eventDay + "T15:00:00+08:00",
@@ -428,6 +465,27 @@ async function verifyBridge() {
       const resource = await db.api.query("SELECT status FROM resource_window WHERE quote_id = $1", [quote.id]);
       assert.deepEqual(resource.rows, [{ status: "BOOKED" }]);
       const eventPage = await web(eventPath, { headers });
+      const personalReport = await expectJson<CommissionReport>(
+        await web("/api/v1/commissions", { headers: salesperson }), 200, "Read personal sales");
+      assert.equal(personalReport.people.length, 1);
+      const statement = personalReport.people[0].statement;
+      assert.deepEqual(statement.lines.map(line => [line.kind, line.status]), [["STANDARD", "EARNED"], ["CATERING", "PENDING"]]);
+      assert.equal(statement.eligibleMinor, 450, "Direct sales and catering deposits earn no commission");
+      assert.equal(statement.commissionMinor, 23, "5% of RM 4.50 rounds once to RM 0.23");
+      assert.ok(!JSON.stringify(personalReport).includes(eventRequest.phone));
+      const today = myt.format(new Date(now));
+      const growthPath = "/api/v1/commissions/growth?interval=custom&comparison=previous&from=" + today + "&to=" + today;
+      const growth = await expectJson<GrowthReport>(await web(growthPath, { headers: salesperson }), 200, "Read today's sales");
+      assert.equal(growth.people.length, 1);
+      const earned = growth.people[0].totals;
+      assert.equal(earned.normalMinor, 450);
+      assert.equal(earned.cateringMinor, 0, "Exclude unpaid catering from revenue");
+      assert.equal(earned.count, 1, "Exclude direct orders from attributed growth");
+      await expectStatus(await web(growthPath, { headers }), 403, "Deny customer access to sales growth");
+      assert.match(await (await web("/sales", { headers: salesperson })).text(), /My sales &amp; commission/);
+      assert.match(await (await web("/merchant/commissions", { headers: admin })).text(), /Sales by salesperson/);
+      assert.match(await (await web("/sales?view=commission", { headers: salesperson })).text(), /My commission history/);
+      process.stdout.write("Commission invitation, access, referral, deposit exclusion and dashboards passed.\n");
       assert.equal(eventPage.status, 200);
       const invoicePath = "/api/v1" + eventPath + "/invoices/booking/pdf";
       const eventHtml = await eventPage.text();

@@ -4,7 +4,7 @@ import { readBackend, type BackendRead } from "./backend-client";
 import { ApiProblem } from "./problem";
 import { sessionCookieName } from "./request";
 
-export async function requirePageSession(role: "CUSTOMER" | "ADMIN", destination?: "/events" | "/events/new" | "/profile") {
+export async function requirePageSession(role: "CUSTOMER" | "ADMIN", destination?: "/events" | "/events/new" | "/profile" | "/sales") {
   const login = role === "ADMIN" ? "/merchant/login"
     : destination ? "/login?" + new URLSearchParams({ next: destination }) : "/login";
   if (!(await cookies()).get(sessionCookieName)?.value) redirect(login);

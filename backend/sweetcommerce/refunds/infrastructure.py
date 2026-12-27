@@ -11,7 +11,7 @@ def lock_parent_and_charge(conn, charge_id):
         raise missing()
     if link["order_id"] is not None:
         key = "order_id"
-        parent = one(conn, "SELECT id, status FROM standard_order WHERE id = %s FOR UPDATE", (link[key],))
+        parent = one(conn, "SELECT id, status, fee_minor FROM standard_order WHERE id = %s FOR UPDATE", (link[key],))
     elif link.get("event_id") is not None:
         key = "event_id"
         parent = one(conn, "SELECT id, status FROM event_application WHERE id = %s FOR UPDATE", (link[key],))
@@ -43,6 +43,27 @@ def receipt_refunds(conn, receipt_id):
           FROM refund_intent i LEFT JOIN money_entry m ON m.id = i.refund_entry_id
          WHERE i.receipt_id = %s
     """, (receipt_id,))
+
+
+def bill_refunds(conn, charge):
+    # Deposit and balance share a single delivery fee. The parent lock serializes both.
+    quote_id = charge["quote_id"]
+    quote = one(conn, """
+        SELECT total_minor, quote_snapshot->'deliveryFeeMinor' AS delivery
+          FROM event_quote WHERE id = %s
+    """, (quote_id,)) if quote_id else None
+    totals = one(conn, """
+        WITH receipts AS (
+            SELECT m.id, m.amount_minor FROM charge c JOIN money_entry m ON m.charge_id = c.id
+             WHERE (c.id = %s OR c.quote_id = %s) AND m.kind = 'RECEIPT'
+        )
+        SELECT (SELECT SUM(amount_minor) FROM receipts)::bigint AS paid,
+               COALESCE(SUM(i.delivery_minor), 0)::bigint AS delivery,
+               COALESCE(SUM(i.amount_minor - i.delivery_minor), 0)::bigint AS non_delivery
+          FROM receipts r JOIN refund_intent i ON i.receipt_id = r.id
+         WHERE i.status <> 'VOIDED'
+    """, (charge["id"], quote_id))
+    return quote, totals
 
 
 def create_full_refund_obligations(conn, charge_id, actor_id, reason):
@@ -115,12 +136,13 @@ def recent_refund_intents(conn, charge_id):
     """, (charge_id,))]
 
 
-def reserve_intent(conn, receipt_id, actor_id, amount, reason, now):
+def reserve_intent(conn, receipt_id, actor_id, amount, reason, now, *, delivery):
     return one(conn, """
-        INSERT INTO refund_intent (id, receipt_id, amount_minor, status, requested_by, reason, created_at, updated_at)
-        VALUES (%s,%s,%s,'RESERVED',%s,%s,%s,%s)
+        INSERT INTO refund_intent
+            (id, receipt_id, amount_minor, delivery_minor, status, requested_by, reason, created_at, updated_at)
+        VALUES (%s,%s,%s,%s,'RESERVED',%s,%s,%s,%s)
         RETURNING id, receipt_id, amount_minor, status, updated_at
-    """, (uuid4(), receipt_id, amount, actor_id, reason, now, now))
+    """, (uuid4(), receipt_id, amount, delivery, actor_id, reason, now, now))
 
 
 def append_payout(conn, charge_id, receipt, actor_id, details, now):

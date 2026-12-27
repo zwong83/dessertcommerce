@@ -1,4 +1,4 @@
-.customer-events-page { width: min(100%, 74rem); }
+.customer-events-page { width: 100%; }
 .customer-events-heading { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; margin-bottom: 2rem; }
 .customer-events-heading > div { min-width: 0; }
 .customer-events-heading h1 { font-size: clamp(2.25rem, 4.2vw, 3.7rem); margin: .8rem 0; overflow-wrap: anywhere; }
