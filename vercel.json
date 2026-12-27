@@ -5,7 +5,7 @@
     "web": {
       "root": "frontend/",
       "framework": "nextjs",
-      "installCommand": "cp ../package.json ../package-lock.json ../deploy/vercel/proxy.ts . && npm ci",
+      "installCommand": "cp ../package.json ../package-lock.json . && npm ci",
       "buildCommand": "npm exec -- next build",
       "bindings": [
         { "type": "service", "service": "backend", "format": "url", "env": "SWEETCOMMERCE_API_ORIGIN" }
