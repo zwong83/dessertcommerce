@@ -1,4 +1,6 @@
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { recoveryUrl, sessionEnded } from "../../session-recovery";
 import { invoicesEnabled } from "../../features";
 import type { components, operations } from "@/contracts/standard-v1";
 import { ApiProblem } from "./problem";
@@ -117,7 +119,7 @@ async function readBackendResponse<T>(path: string, query = ""): Promise<T> {
   }
 }
 
-export async function readBackend<T>(path: string, query = ""): Promise<T> {
+async function readWithDiagnostics<T>(path: string, query = ""): Promise<T> {
   const operation = beginOperation("backend.read", SpanKind.INTERNAL);
   return inOperation(operation, async () => {
     try {
@@ -131,6 +133,23 @@ export async function readBackend<T>(path: string, query = ""): Promise<T> {
       throw error;
     } finally { operation.span.end(); }
   });
+}
+
+// Public pages and the login flow can probe for a session without redirecting.
+export function readSessionProbe<T>(path: "session" | "auth/customer/profile") {
+  return readWithDiagnostics<T>(path);
+}
+
+export async function readBackend<T>(path: string, query = ""): Promise<T> {
+  try {
+    return await readWithDiagnostics<T>(path, query);
+  } catch (error) {
+    // Access can end between the page guard and a subsequent data request.
+    if (error instanceof ApiProblem && sessionEnded(error.status, error.code)) {
+      redirect(recoveryUrl(path.startsWith("admin/")));
+    }
+    throw error;
+  }
 }
 
 type ReadOperation = "getSession" | "getCart" | "listCatalog" | "getOwnOrder";

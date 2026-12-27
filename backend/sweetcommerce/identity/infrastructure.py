@@ -224,7 +224,7 @@ def read_customer_profile(conn, account_id):
         SELECT p.display_name, p.username, p.username_changed_at, p.avatar_version,
                COALESCE(p.contact_phone, a.phone_e164) AS phone, p.notification_email AS email
         FROM account a LEFT JOIN customer_profile p ON p.account_id = a.id
-        WHERE a.id = %s AND a.role = 'CUSTOMER'
+        WHERE a.id = %s AND a.role = 'CUSTOMER' AND a.status = 'ACTIVE'
     """, (account_id,))
 
 

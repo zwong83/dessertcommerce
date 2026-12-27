@@ -5,6 +5,7 @@ import { useLoadingToast } from "@/ui/loading-toast";
 import { Select } from "@/ui/select";
 import { DateInput } from "./date-input";
 import { ErrorMessage } from "./error-message";
+import { PageRecovery } from "./page-recovery";
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -186,12 +187,5 @@ export function LocalTimeField({ name, children, required = true }: { name: stri
 }
 
 export function RouteFailure({ retry, back }: { retry: () => void; back: { href: string; label: string } }) {
-  return (
-    <main>
-      <h1>Could not load this page</h1>
-      <ErrorMessage>Could not load this page. Try again to get the latest information.</ErrorMessage>
-      <button type="button" onClick={retry}>Try again</button>
-      <p><Link href={back.href}>{back.label}</Link></p>
-    </main>
-  );
+  return <PageRecovery retry={retry} back={back} />;
 }

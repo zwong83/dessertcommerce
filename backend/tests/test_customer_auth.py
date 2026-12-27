@@ -152,6 +152,7 @@ def test_password_errors_are_generic_and_attempts_are_limited(client, clock):
     unknown = post(client, "password", {**wrong, "username": "u" + uuid4().hex[:20]})
     assert known.status_code == unknown.status_code == 401
     assert known.json()["code"] == unknown.json()["code"] == "CREDENTIALS_INVALID"
+    assert "set-cookie" not in known.headers and "set-cookie" not in unknown.headers
     assert known.json()["message"] == unknown.json()["message"]
     for _ in range(7):
         assert post(client, "password", wrong).status_code == 401

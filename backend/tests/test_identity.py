@@ -85,6 +85,25 @@ def test_can_read_legacy_session_and_verify_legacy_challenge(db):
     assert service.get_session(new_token) == new_session
 
 
+@pytest.mark.parametrize("role", ["CUSTOMER", "ADMIN"])
+def test_disabled_account_clears_browser_session(db, client, sign_in, role):
+    session, headers = sign_in(role=role)
+    with db.transaction() as conn:
+        conn.execute("UPDATE account SET status = 'DISABLED' WHERE id = %s", (session["accountId"],))
+    rejected = client.get("/api/v1/session", headers=headers)
+    assert (rejected.status_code, rejected.json()["code"]) == (401, "UNAUTHENTICATED")
+    assert rejected.headers["set-cookie"] == f"{SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"
+    assert SESSION_COOKIE not in client.cookies
+
+
+def test_missing_session_clears_stale_cookie_but_not_anonymous_requests(client):
+    path = "/api/v1/auth/customer/account"
+    anonymous = client.get(path)
+    assert anonymous.status_code == 401 and "set-cookie" not in anonymous.headers
+    stale = client.get(path, headers={"Cookie": f"{SESSION_COOKIE}={TOKEN}"})
+    assert stale.status_code == 401 and "Max-Age=0" in stale.headers["set-cookie"]
+
+
 def test_customer_challenge_http_is_private_role_bound_and_single_use(db, client):
     origin = {"Origin": str(client.base_url).rstrip("/")}
     path = "/api/v1/auth/otp"
@@ -129,6 +148,7 @@ def test_customer_challenge_http_is_private_role_bound_and_single_use(db, client
     assert client.get("/api/v1/session", headers=headers).json() == session
     no_csrf = client.post("/api/v1/session/logout", headers=headers)
     assert (no_csrf.status_code, no_csrf.json()["code"]) == (403, "FORBIDDEN")
+    assert "set-cookie" not in no_csrf.headers
     logged_out = client.post("/api/v1/session/logout", headers={**headers, "X-CSRF-Token": session["csrfToken"]})
     assert logged_out.status_code == 204 and logged_out.content == b""
     assert logged_out.headers["set-cookie"] == f"{SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0"

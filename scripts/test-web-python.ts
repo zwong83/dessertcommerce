@@ -513,10 +513,19 @@ async function verifyBridge() {
       const loggedOut = await request("POST", "/session/logout", undefined);
       await expectStatus(loggedOut, 204, "Log out the migrated customer session");
       assert.match(loggedOut.headers.get("set-cookie") ?? "", /Max-Age=0/);
-      await expectStatus(await web("/api/v1/session", { headers }), 401, "Reject the revoked customer session");
-      await expectProtectedRedirect(await web("/cart", { headers }), "/login", [
+      const revoked = await web("/api/v1/session", { headers });
+      await expectStatus(revoked, 401, "Reject the revoked customer session");
+      assert.match(revoked.headers.get("set-cookie") ?? "", /Max-Age=0/);
+      await expectProtectedRedirect(await web("/cart", { headers }), "/session/recover", [
         "Bridge chocolate tart", "Review checkout", variant,
       ], "Redirect the logged-out customer away from their cart");
+      const recovery = await web("/session/recover", { headers });
+      await expectStatus(recovery, 303, "Clear a stale session and send the customer to login");
+      assert.equal(recovery.headers.get("location"), "/login?session=ended");
+      assert.match(recovery.headers.get("set-cookie") ?? "", /^__Host-sc-session=; Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=0$/);
+      await expectProtectedRedirect(await web("/cart"), "/login", [
+        "Bridge chocolate tart", "Review checkout", variant,
+      ], "Visitors without a cookie get the ordinary login page");
 
       const fields = (line: string) => Object.fromEntries(Array.from(
         line.matchAll(/(?:^|\s)([a-z_]+)=(?:"([^"]*)"|([^\s]+))/g),

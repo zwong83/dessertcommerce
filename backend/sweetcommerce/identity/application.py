@@ -276,8 +276,8 @@ class IdentityService:
 
     @staticmethod
     def _profile(row, now) -> CustomerProfile:
-        if not row:
-            return CustomerProfile()
+        if row is None:
+            raise _unauthenticated()
         changed_at = row["username_changed_at"]
         available_at = changed_at + USERNAME_CHANGE_INTERVAL if changed_at else None
         avatar = row["avatar_version"]

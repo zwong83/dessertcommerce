@@ -1,4 +1,5 @@
 import type { operations } from "../contracts/standard-v1";
+import { sessionFetch } from "./session-fetch";
 import type { JsonInput, MutationResult, Problem, ReadResult } from "./standard-model";
 
 const apiRoot = "/api/v1/";
@@ -45,7 +46,7 @@ async function request(path: string, init?: RequestInit) {
   if (!path || path.startsWith("/") || path.includes("\\")) throw new Error("Invalid ordering path.");
   let response: Response;
   try {
-    response = await fetch(apiRoot + path, { ...init, cache: "no-store", credentials: "same-origin", redirect: "error" });
+    response = await sessionFetch(apiRoot + path, { ...init, cache: "no-store", credentials: "same-origin", redirect: "error" });
   } catch {
     throw new StandardProblem(0, null);
   }

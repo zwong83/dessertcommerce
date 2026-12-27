@@ -1,4 +1,4 @@
-import { readBackend, type BackendRead } from "@/server/http/backend-client";
+import { readBackend, readSessionProbe, type BackendRead } from "@/server/http/backend-client";
 import { ApiProblem } from "@/server/http/problem";
 import type { CustomerAccount } from "@/ui/customer-profile";
 import { SalesInvitation } from "@/ui/sales-invitation";
@@ -6,7 +6,7 @@ import { SalesInvitation } from "@/ui/sales-invitation";
 export default async function JoinSalesPage() {
   let session: BackendRead<"getSession"> | null = null;
   try {
-    session = await readBackend<BackendRead<"getSession">>("session");
+    session = await readSessionProbe<BackendRead<"getSession">>("session");
   } catch (error) {
     if (!(error instanceof ApiProblem) || error.status !== 401) throw error;
   }

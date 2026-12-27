@@ -12,6 +12,7 @@ from starlette.responses import JSONResponse
 from sweetcommerce.enums.problems import ProblemCode
 from .db import Database
 from .diagnostics.http import RequestDiagnostics
+from .http import cookie, session_cookie
 from .problems import Problem, ResourceNotFound, ValidationProblem, unavailable
 from .runtime import Settings
 
@@ -27,6 +28,8 @@ def _problem_response(request: Request, problem: Problem):
     if field_errors := getattr(problem, "field_errors", None):
         body["fieldErrors"] = field_errors
     headers = {}
+    if problem.code == ProblemCode.UNAUTHENTICATED and cookie(request) is not None:
+        headers["Set-Cookie"] = session_cookie("")
     if problem.retry_after is not None:
         headers["Retry-After"] = str(problem.retry_after)
     return JSONResponse(body, status_code=problem.status, media_type="application/problem+json", headers=headers)

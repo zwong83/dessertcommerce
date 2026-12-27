@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Icon } from "./icons";
 import { ErrorMessage } from "./error-message";
+import { sessionFetch } from "./session-fetch";
 import { distinctProductDetails } from "./product-label";
 import type { components } from "../contracts/standard-v1";
 
@@ -19,13 +20,13 @@ function CartFeedback({ notice }: { notice: CartNotice | null }) {
 }
 
 async function getCart(): Promise<Cart> {
-  const response = await fetch("/api/v1/cart", { cache: "no-store" });
+  const response = await sessionFetch("/api/v1/cart", { cache: "no-store" });
   if (!response.ok) throw new Error("Could not load your cart. Sign in again if your session expired.");
   return response.json() as Promise<Cart>;
 }
 
 async function writeQuantity(variant: string, quantity: number, version: number, csrfToken: string) {
-  const response = await fetch("/api/v1/cart/items/" + variant, {
+  const response = await sessionFetch("/api/v1/cart/items/" + variant, {
     method: "PUT",
     headers: {
       "Content-Type": "application/json", "X-CSRF-Token": csrfToken,
