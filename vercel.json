@@ -15,6 +15,7 @@
       "root": ".",
       "framework": "fastapi",
       "entrypoint": "vercel_api:app",
+      "buildCommand": "python deploy/vercel/build.py",
       "functions": {
         "vercel_api.py": { "includeFiles": "frontend/public/gather-dessert-invoice-logo.webp" }
       }
