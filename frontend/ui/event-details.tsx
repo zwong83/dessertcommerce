@@ -1,6 +1,6 @@
 import { invoicesEnabled } from "../features";
 import { Time } from "./order-details";
-import { eventStatuses, type EventBooking, type EventSchedule } from "./event-model";
+import { eventStatuses, extraChargeTypes, type EventBooking, type EventSchedule } from "./event-model";
 import { label, money } from "./standard-model";
 
 export function EventScheduleDetails({ schedule }: { schedule: EventSchedule }) {
@@ -85,6 +85,7 @@ export function QuoteDetails({ quote }: { quote: NonNullable<EventBooking["quote
       <ul className="item-list">{quote.equipment.map(item => <li key={item.id}>{item.quantity} × {item.name}</li>)}</ul></>}
     <h3>Price and quoted deadlines</h3>
     <p><strong>Total {money(quote.totalMinor)}</strong></p>
+    {quote.deliveryFeeMinor !== undefined && <p>Delivery included in total {money(quote.deliveryFeeMinor)}</p>}
     <ul className="item-list">
       <li>Deposit {money(quote.depositMinor)} · Accept and submit deposit proof before <Time at={quote.depositDueAt} /></li>
       <li>Original balance {money(quote.balanceMinor)} · Quoted due <Time at={quote.balanceDueAt} /></li>
@@ -99,6 +100,6 @@ export function QuoteDetails({ quote }: { quote: NonNullable<EventBooking["quote
 
 export function ExtraInvoiceLines({ invoice }: { invoice: EventBooking["extraInvoices"][number] }) {
   return <ul className="item-list">{invoice.lines.map((line, index) =>
-    <li key={index}>{line.item} · {money(line.amountMinor)}<p>{line.reason}</p></li>,
+    <li key={index}>{line.item} · {money(line.amountMinor)}{line.kind && " · " + extraChargeTypes[line.kind]}<p>{line.reason}</p></li>,
   )}</ul>;
 }

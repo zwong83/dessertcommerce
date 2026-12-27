@@ -39,7 +39,7 @@ class EventService:
         with self.db.transaction() as conn:
             def apply():
                 now = store.now_at(conn, self.clock)
-                event_id, created = store.submission(conn, actor_id, key, request, now, domain.check_lead_time)
+                event_id, created = store.submission(conn, actor, key, request, now)
                 if created:
                     event = store.get_event(conn, event_id, actor_id)
                     store.notice(conn, event, "EVENT_REQUEST_RECEIVED", now)

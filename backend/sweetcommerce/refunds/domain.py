@@ -11,7 +11,7 @@ from ..settlement.domain import ACTIVE_CHARGE, ACTIVE_ORDER
 from ..values import field_string
 
 ACTIVE_INTENTS = (RefundStatus.RESERVED, RefundStatus.UNCERTAIN)
-RESERVE_FIELDS = ("receiptId", "amountMinor", "expectedVersion", "reason")
+RESERVE_FIELDS = ("receiptId", "amountMinor", "deliveryMinor", "expectedVersion", "reason")
 POST_FIELDS = ("refundIntentId", "amountMinor", "expectedVersion", "externalReference", "refundedAt", "reason")
 RECONCILE_FIELDS = ("outcome", "expectedChargeVersion", "reason")
 _MAX_INTEGER = IntegerLimits.MAX_SAFE_INTEGER
@@ -27,6 +27,34 @@ def positive_integer(value, label, maximum=_MAX_INTEGER) -> int:
     if type(value) not in (int, float) or not 1 <= value <= maximum or value % 1:
         raise validation(f"Check {label}.")
     return int(value)
+
+
+def delivery_portion(body, amount: int) -> int | None:
+    if "deliveryMinor" not in body:
+        return None
+    value = body["deliveryMinor"]
+    if type(value) not in (int, float) or not 0 <= value <= amount or value % 1:
+        raise validation("Enter a delivery portion between zero and the refund amount.")
+    return int(value)
+
+
+def check_allocation(parent, charge, quote, totals, amount, delivery):
+    expected = charge["expected_minor"]
+    if quote:
+        expected, fee = quote["total_minor"], quote["delivery"]
+    elif charge["category"] == ChargeCategory.STANDARD_ADJUSTMENT:
+        fee = expected
+    elif charge["category"] == ChargeCategory.EVENT_EXTRA:
+        lines = (charge["bill_snapshot"] or {}).get("lines", [])
+        fee = sum(line["amountMinor"] for line in lines if line.get("kind") == "DELIVERY")
+    else:
+        fee = parent["fee_minor"]
+    if fee is None:
+        return  # Legacy unclassified bills remain subject to commission review.
+    # Overpayments can be returned without assigning them to delivery.
+    available_non_delivery = max(expected, totals["paid"]) - fee - totals["non_delivery"]
+    if delivery > fee - totals["delivery"] or amount - delivery > available_non_delivery:
+        raise validation("Check the delivery portion against the remaining amounts on this bill.")
 
 
 def reason(value) -> str:

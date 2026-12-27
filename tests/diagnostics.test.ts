@@ -36,6 +36,9 @@ test("readable logs route ERROR identically, reject unknown fields and control c
 test("rotations have bounded backups and writes stay whole under concurrent load", async () => fixture(async root => {
   const logger = new FileLogger({ directory: root, maxBytes: 800, backups: 3 });
   await Promise.all(Array.from({ length: 35 }, async () => logger.log("INFO", "service.started", { operation: "rotation.test" })));
+  // The production shutdown deadline can expire during parallel disk-heavy tests.
+  // Drain the rotation workload before inspecting and removing the fixture.
+  await logger.flush(30_000);
   await logger.close();
   const names = await readdir(logger.directory);
   assert.deepEqual(names.sort(), ["application.log", "application.log.1", "application.log.2", "application.log.3"]);

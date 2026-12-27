@@ -21,6 +21,7 @@ const merchantNav: NavItem[] = [
   { href: "/merchant/catalog", label: "Catalogue", icon: "cake" },
   { href: "/merchant/capacity", label: "Calendar", icon: "calendar" },
   { href: "/merchant/reports", label: "Reports", icon: "chart" },
+  { href: "/merchant/commissions", label: "Sales & Commissions", icon: "percent" },
 ];
 if (invoicesEnabled) {
   merchantNav.push({ href: "/merchant/invoice-template", label: "Invoice template", icon: "list" });
@@ -61,7 +62,12 @@ export function SiteShell({ children, merchant = false, displayName, customerSig
           <span>Gather Dessert{merchant && <small>Merchant portal</small>}</span>
         </Link>
         {!merchant && <Navigation items={shopNav} path={path} label="Storefront" />}
-        {merchant && <Link href="/" className="button button-quiet">Storefront <Icon name="arrow" size={15} /></Link>}
+        {merchant && <div className="site-header-actions">
+          <Link href="/" className="button button-quiet">Storefront <Icon name="arrow" size={15} /></Link>
+          {workspace && <Link href="/merchant/profile" className="customer-display-name" aria-label="My account">
+            <Icon name="user" size={17} /><span>My account</span>
+          </Link>}
+        </div>}
         {!merchant && customerSignedIn && <Link className="customer-display-name" href="/profile" aria-label="My account">
           <Icon name="user" size={17} /><span>{displayName ? "Hi, " + displayName : "My account"}</span>
         </Link>}

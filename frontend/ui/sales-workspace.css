@@ -1,0 +1,72 @@
+.sg-workspace { --sg-berry: #b12851; gap: 1.1rem; }
+.sg-title select { max-width: min(20rem, 100%); }
+.sg-title h1 { font-size: clamp(1.95rem, 4cqi, 2.9rem); }
+.sg-nav { display: flex; flex-wrap: wrap; gap: 0 clamp(1rem, 3cqi, 2.3rem); border-bottom: 1px solid var(--line); }
+.sg-nav button, .sg-periods button {
+  color: var(--ink);
+  background: transparent;
+  border: 0;
+  padding: .6rem .75rem;
+  font-weight: 600;
+  box-shadow: none;
+}
+.sg-nav button { border-radius: 0; padding-inline: 0; color: var(--muted); border-bottom: 3px solid transparent; }
+.sg-nav button[aria-pressed=true] { border-bottom-color: var(--sg-berry); color: var(--ink); font-weight: 750; }
+.sg-nav button:hover, .sg-periods button:hover { background: var(--cc-soft); color: var(--ink); }
+.sg-filters { display: grid; gap: .7rem; }
+.sg-periods {
+  display: flex; flex-wrap: wrap; padding: .2rem; border: 1px solid var(--line);
+  background: var(--paper); border-radius: .85rem;
+}
+.sg-periods button { min-height: 2.45rem; font-size: .85rem; }
+.sg-periods button[aria-pressed=true] { background: var(--ink); color: var(--paper); }
+.sg-workspace .sg-filters label { display: flex; align-items: center; gap: .75rem; flex: 0 1 auto; color: var(--muted); }
+.sg-workspace .sg-filters form label { display: grid; gap: .2rem; }
+.sg-filters .cc-row > label { margin-left: auto; }
+.sg-period-label { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; font-size: .88rem; }
+.sg-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .85rem; }
+.sg-metrics .cc-card { display: flex; flex-direction: column; gap: .45rem; padding: 1rem 1.15rem; }
+.sg-metrics .cc-card:first-child { background: var(--cc-soft); }
+.sg-metrics .cc-card > b { font-size: .9rem; font-weight: 620; }
+.sg-metrics .cc-card > :last-child { margin-top: auto; }
+.sg-metrics strong, .sg-metrics .sg-progress b { font: 700 clamp(1.25rem, 2.3cqi, 1.75rem)/1.25 var(--serif); letter-spacing: -.025em; }
+.sg-metrics small { font-size: .82rem; }
+.sg-change { font-weight: 700; font-size: .83rem; background: var(--soft); border-radius: .4rem; padding: .22rem .45rem; display: inline-block; }
+.sg-workspace [data-direction="1"] { color: var(--cc-green); }
+.sg-workspace [data-direction="-1"] { color: var(--cc-rose); }
+.sg-workspace .sg-change[data-direction="1"] { background: #e2f1e2; }
+.sg-workspace .sg-change[data-direction="-1"] { background: var(--cc-soft); }
+.sg-workspace progress { appearance: none; border: none; background: var(--soft); height: .5rem; border-radius: 1rem; overflow: hidden; width: 100%; }
+.sg-workspace progress::-webkit-progress-bar { background: var(--soft); }
+.sg-workspace progress::-webkit-progress-value { background: var(--sg-berry); border-radius: 1rem; }
+.sg-workspace progress::-moz-progress-bar { background: var(--sg-berry); border-radius: 1rem; }
+.sg-figure, .sg-progress { display: flex; gap: .75rem; align-items: center; justify-content: flex-end; }
+.sg-figure progress, td .sg-progress progress { width: clamp(3rem, 10cqi, 8rem); }
+.sg-figure b { min-width: 6rem; }
+.sg-metrics .sg-progress { flex-direction: column-reverse; gap: .45rem; align-items: stretch; }
+.sg-personal { align-items: stretch; }
+.sg-personal .cc-amount { font-size: 2rem; }
+.sg-personal .actions { margin-top: .6rem; }
+@container (max-width: 55rem) {
+  .sg-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+  .sg-periods { flex: 1 1 100%; }
+  .sg-periods button { flex: 1; }
+  .sg-workspace .sg-filters .cc-row > label { margin-left: 0; justify-content: space-between; flex: 1; flex-wrap: wrap; }
+}
+@container (max-width: 39rem) {
+  .sg-periods { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .sg-periods button { padding-inline: .1rem; min-height: 44px; font-size: .8rem; }
+  .sg-nav { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: .6rem; }
+  .sg-nav button { font-size: .82rem; padding-inline: .2rem; }
+  .sg-metrics .cc-card { padding: .8rem; }
+  .sg-period-label small { flex-basis: 100%; }
+  .sg-filters form label { width: 100%; }
+  .sg-figure progress { display: none; }
+  .sg-workspace td[data-col]::before { max-width: 43%; }
+  .sg-progress { flex-wrap: wrap; }
+}
+@container (max-width: 21rem) {
+  .sg-metrics .cc-card { padding: .65rem; }
+  .sg-metrics strong, .sg-metrics .sg-progress b { font-size: 1.1rem; }
+  .sg-workspace .cc-card:not(.sg-metrics .cc-card) { padding: .85rem; }
+}

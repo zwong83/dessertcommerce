@@ -39,6 +39,8 @@ def create_app(settings: Settings | None = None, *, database=None, clock=None, d
     from .cart.application import CartService
     from .catalogue import interface as catalogue
     from .catalogue.application import CatalogueService
+    from .commissions import interface as commissions
+    from .commissions.application import CommissionService
     from .events import interface as events
     from .events.application import EventService
     from .fulfilment import interface as fulfilment
@@ -124,6 +126,8 @@ def create_app(settings: Settings | None = None, *, database=None, clock=None, d
                 """SELECT to_regclass('sweetcommerce.event_application') IS NOT NULL
                     AND to_regprocedure('sweetcommerce.notice_recipient(uuid,uuid)') IS NOT NULL
                     AND to_regclass('sweetcommerce.event_invoice') IS NOT NULL
+                    AND to_regclass('sweetcommerce.commission_statement') IS NOT NULL
+                    AND to_regclass('sweetcommerce.sales_target') IS NOT NULL
                     AND to_regclass('sweetcommerce.merchant_setup_link') IS NOT NULL AS ready"""
             ).fetchone()["ready"]
         if not migrated:
@@ -145,6 +149,7 @@ def create_app(settings: Settings | None = None, *, database=None, clock=None, d
     for module, service in (
         (cart, CartService(db, **clock_args)),
         (catalogue, CatalogueService(db, objects, **clock_args)),
+        (commissions, CommissionService(db, **clock_args)),
         (capacity, CapacityService(db, key(b"capacity-impact-v1"), **clock_args)),
         (order, OrderService(db, settings.terms, settings.pickup_display, duitnow_qr_url=settings.duitnow_qr_url, whatsapp_url=settings.whatsapp_url, **clock_args)),
         (fulfilment, FulfilmentService(db, settings.duitnow_qr_url, settings.whatsapp_url, terms=settings.terms, **clock_args)),

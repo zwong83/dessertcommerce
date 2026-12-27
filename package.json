@@ -17,6 +17,7 @@
     "contract:check": "node scripts/generate-contract.mjs --check",
     "python:sync": "tsx scripts/sync-python.ts",
     "dev:persistent": "node --env-file=.env.persistent.local --import tsx scripts/dev-persistent.ts",
+    "phone": "node --env-file=.env.persistent.local --import tsx scripts/dev-persistent.ts --phone",
     "merchant:setup": "node --env-file=.env.persistent.local --import tsx scripts/merchant-setup.ts"
   },
   "dependencies": {

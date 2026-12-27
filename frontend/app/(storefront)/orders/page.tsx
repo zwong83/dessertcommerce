@@ -1,12 +1,11 @@
 import Link from "next/link";
 import { readBackend } from "@/server/http/backend-client";
 import { requirePageSession } from "@/server/http/page-session";
-import { Logout } from "@/ui/logout";
 import { Time } from "@/ui/order-details";
 import { boundedQuery, customerNextStep, money, orderStatuses, type ReadResult } from "@/ui/standard-model";
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<{ cursor?: string }> }) {
-  const session = await requirePageSession("CUSTOMER");
+  await requirePageSession("CUSTOMER");
   const query = boundedQuery(await searchParams);
   const page = await readBackend<ReadResult<"listOwnOrders">>("orders", query.toString());
   return (
@@ -23,7 +22,6 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       </ul>
       {query.has("cursor") && <p><Link href="/orders">Back to newest orders</Link></p>}
       {page.nextCursor && <p><Link href={"/orders?" + new URLSearchParams({ cursor: page.nextCursor })}>Next orders page</Link></p>}
-      <Logout csrfToken={session.csrfToken} login="/login" />
     </main>
   );
 }

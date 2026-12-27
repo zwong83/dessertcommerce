@@ -110,7 +110,9 @@ export function cateringQuantityIssue({ product, quantity }: CateringSelection):
   return null;
 }
 
-export function requestPayload(form: FormData, now: Date, selections: readonly CateringSelection[] = []): EventInput<"submitEventRequest"> {
+export function requestPayload(
+  form: FormData, now: Date, selections: readonly CateringSelection[] = [], referralCode?: string,
+): EventInput<"submitEventRequest"> {
   if (selections.length > 100) throw new Error("Choose up to 100 catering products.");
   const seen = new Set<string>();
   const catalogueItems = selections.map(selection => {
@@ -151,6 +153,7 @@ export function requestPayload(form: FormData, now: Date, selections: readonly C
     contactName: eventText(form, "contactName", "the contact name", 120),
     phone: eventText(form, "phone", "the phone number", 24),
     ...(email && { notificationEmail: email }),
+    ...(referralCode && { referralCode }),
     ...(catalogueItems.length > 0 && { catalogueItems }),
   };
 }
@@ -199,6 +202,10 @@ export function quotePayload(form: FormData, rows: string[], now: number, billin
   }
   if (rows.length > 100) throw new Error("Include up to 100 equipment items.");
   const totalMinor = moneyMinor(formText(form, "total"), "the quote total", 2);
+  const deliveryFeeMinor = form.has("deliveryFee") ? moneyMinor(formText(form, "deliveryFee"), "the delivery fee", 0) : undefined;
+  if (deliveryFeeMinor !== undefined && deliveryFeeMinor > totalMinor) {
+    throw new Error("The delivery fee cannot exceed the quote total.");
+  }
   const invoiceLines = billingRows.map(row => ({
     description: eventText(form, "description-" + row, "the invoice line description", 200),
     quantity: eventInteger(form, "billing-quantity-" + row, "the invoice quantity", 1, 9999),
@@ -209,6 +216,7 @@ export function quotePayload(form: FormData, rows: string[], now: number, billin
   }
   return {
     totalMinor,
+    ...(deliveryFeeMinor !== undefined && { deliveryFeeMinor }),
     ...(invoiceLines.length > 0 && { invoiceLines }),
     ...(formText(form, "billingName") && { billingName: eventText(form, "billingName", "the billing name", 120) }),
     ...(formText(form, "billingAddress") && { billingAddress: eventText(form, "billingAddress", "the billing address", 500) }),
@@ -318,9 +326,24 @@ export function equipmentCheckPayload(form: FormData, event: MerchantEvent) {
   });
 }
 
+export const extraChargeTypes = {
+  PRODUCT: "Product or service",
+  DELIVERY: "Delivery",
+  OTHER: "Damage, loss or other fee",
+};
+
+function extraClassification(form: FormData, row: string): { kind?: keyof typeof extraChargeTypes } {
+  const field = "kind-" + row;
+  if (!form.has(field)) return {};
+  const kind = formText(form, field);
+  if (kind !== "PRODUCT" && kind !== "DELIVERY" && kind !== "OTHER") throw new Error("Choose a charge type for each extra.");
+  return { kind };
+}
+
 export function extrasPayload(form: FormData, rows: string[]) {
   if (!rows.length || rows.length > 40) throw new Error("Add between one and 40 extra charges.");
   const lines = rows.map(row => ({
+    ...extraClassification(form, row),
     item: eventText(form, "item-" + row, "the extra item", 120),
     reason: eventText(form, "reason-" + row, "the extra charge reason", 500),
     amountMinor: moneyMinor(formText(form, "amount-" + row), "the extra amount", 1),

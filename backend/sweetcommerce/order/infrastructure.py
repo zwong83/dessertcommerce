@@ -1,6 +1,6 @@
 import hashlib
 from datetime import datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 from http import HTTPStatus
 
 from psycopg.types.json import Jsonb
@@ -119,15 +119,16 @@ def lock_cart(conn, actor_id: str) -> None:
 
 
 def insert_order(conn, order_id: str, actor_id: str, checkout: dict, submission: dict, snapshot: dict, *,
-                 status: str, date: str, deadline: str | None, created_at: str) -> None:
+                 status: str, date: str, deadline: str | None, created_at: str, sales_person_id: UUID | None) -> None:
     conn.execute(
         """INSERT INTO standard_order (id, order_number, account_id, checkout_review_id, status, fulfilment, payment_method,
                   service_date, requested_handoff_at, fulfilment_snapshot, subtotal_minor, fee_minor, terms_version,
-                  proof_due_at, created_at, updated_at)
-           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
+                  proof_due_at, created_at, updated_at, sales_person_id)
+           VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)""",
         (order_id, "SC-" + order_id.upper(), actor_id, submission["reviewId"], status, checkout["fulfilment"],
          submission["paymentMethod"], date, checkout["requestedHandoffAt"], Jsonb(snapshot["fulfilment"]),
-         snapshot["subtotalMinor"], snapshot["feeMinor"], submission["termsVersion"], deadline, created_at, created_at),
+         snapshot["subtotalMinor"], snapshot["feeMinor"], submission["termsVersion"], deadline, created_at, created_at,
+         sales_person_id),
     )
     lines = [
         {

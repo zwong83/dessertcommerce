@@ -6,6 +6,8 @@ import { DateInput } from "@/ui/date-input";
 import { Select } from "@/ui/select";
 import { ErrorMessage } from "./error-message";
 import { productLabel } from "./product-label";
+import { ReferralField, useReferral } from "./referral-field";
+import { consumeReferral, recoveryValue, restoreSubmission } from "./referral-model";
 
 import { useRouter } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
@@ -34,23 +36,26 @@ async function api<T>(path: string, method: string, csrf: string, key?: string, 
   return response.json() as Promise<T>;
 }
 
-export function Checkout({ cart, csrfToken }: { cart: Cart; csrfToken: string }) {
+export function Checkout({ cart, csrfToken, accountId }: { cart: Cart; csrfToken: string; accountId: string }) {
   const router = useRouter();
+  const referral = useReferral(accountId);
   const [mode, setMode] = useState<Mode>("PICKUP");
-  const [pending, setPending] = useState<{ review: Review; input: ReviewInput; key: string }>();
-  const [recoverId, setRecoverId] = useState<string>();
+  const [pending, setPending] = useState<{ review: Review; input: ReviewInput; key: string; salesperson?: string }>();
+  const [restored, setRestored] = useState<ReturnType<typeof restoreSubmission>>();
+  const recoverId = restored?.key;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useLoadingToast(busy, "Updating checkout…");
 
   useEffect(() => {
-    const id = sessionStorage.getItem(activeReviewKey);
-    if (id) setRecoverId(id);
-  }, []);
+    try { setRestored(restoreSubmission(sessionStorage.getItem(activeReviewKey), accountId)); }
+    catch { /* Storage may be disabled. */ }
+  }, [accountId]);
 
   function clearReview() {
-    sessionStorage.removeItem(activeReviewKey);
-    setRecoverId(undefined);
+    try { sessionStorage.removeItem(activeReviewKey); }
+    catch { /* A completed review is still final. */ }
+    setRestored(undefined);
     setPending(undefined);
   }
 
@@ -64,6 +69,7 @@ export function Checkout({ cart, csrfToken }: { cart: Cart; csrfToken: string })
       const time = new Date(text("handoff") + ":00+08:00");
       if (!Number.isFinite(time.getTime())) throw new Error("Choose a valid handoff time in Malaysia time.");
       const input: ReviewInput = {
+        ...referral.input(),
         fulfilment: mode, requestedHandoffAt: time.toISOString(), cartVersion: cart.version,
         contactName: text("name"), phone: text("phone"),
         items: cart.lines.map((line) => ({ variantId: line.variantId, quantity: line.quantity })),
@@ -74,8 +80,9 @@ export function Checkout({ cart, csrfToken }: { cart: Cart; csrfToken: string })
         if (text("note")) input.address.note = text("note");
       }
       const result = await api<Review>("checkout/review", "POST", csrfToken, crypto.randomUUID(), input);
-      setPending({ review: result, input, key: crypto.randomUUID() });
-      sessionStorage.setItem(activeReviewKey, result.reviewId);
+      setPending({ review: result, input, key: crypto.randomUUID(), salesperson: referral.selected?.displayName });
+      try { sessionStorage.setItem(activeReviewKey, recoveryValue(result.reviewId, input.referralCode, accountId)); }
+      catch { /* The current page can still resolve the review. */ }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not review the order.");
     } finally {
@@ -92,9 +99,12 @@ export function Checkout({ cart, csrfToken }: { cart: Cart; csrfToken: string })
     setError("");
     try {
       const { input, review: current, key } = pending;
+      const selection = referral.input();
+      if (selection.referralCode !== input.referralCode) throw new Error("Your referral changed. Replace this review.");
       const result = await api<Order>("orders", "POST", csrfToken, key, {
         ...input, termsVersion: current.termsVersion, reviewId: current.reviewId, paymentMethod: method,
       });
+      consumeReferral(accountId, input.referralCode);
       clearReview();
       router.replace("/orders/" + result.id);
     } catch (failure) {
@@ -112,7 +122,12 @@ export function Checkout({ cart, csrfToken }: { cart: Cart; csrfToken: string })
     try {
       const outcome = await api<Outcome>("checkout/reviews/" + id + "/abandon", "POST", csrfToken, crypto.randomUUID());
       clearReview();
-      if (outcome.orderId) router.replace("/orders/" + outcome.orderId);
+      if (outcome.orderId) {
+        consumeReferral(accountId, restored?.code ?? pending?.input.referralCode);
+        router.replace("/orders/" + outcome.orderId);
+      } else {
+        referral.reload();
+      }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not check the earlier review.");
     } finally {
@@ -157,7 +172,8 @@ export function Checkout({ cart, csrfToken }: { cart: Cart; csrfToken: string })
             <label htmlFor="note">Delivery note (optional)</label><input id="note" name="note" maxLength={300} />
           </>
         )}
-        <button disabled={busy} type="submit">{busy ? "Checking availability…" : "Review checkout"}</button>
+        <ReferralField referral={referral} disabled={busy} />
+        <button disabled={busy || referral.checking} type="submit">{busy ? "Checking availability…" : "Review checkout"}</button>
       </form>
       {data && (
         <section>
@@ -165,6 +181,7 @@ export function Checkout({ cart, csrfToken }: { cart: Cart; csrfToken: string })
           <p>{data.contactName} · {data.phone}{data.notificationEmail && " · " + data.notificationEmail}</p>
           <p>{data.pickupDisplay ?? (data.address && [data.address.line1, data.address.city, data.address.postcode, data.address.region].join(", "))}</p>
           <p>{myt.format(new Date(data.requestedHandoffAt))} MYT</p>
+          <p>{pending.salesperson ? <>Referred by <strong>{pending.salesperson} · {pending.input.referralCode}</strong></> : "No referral"}</p>
           <ul className="item-list">{data.items.map((item) => (
             <li key={item.variantId}>{item.quantity} × {productLabel(item.product, item.variant, item.flavour)} · {currency.format(item.unitMinor / 100)} each</li>
           ))}</ul>
@@ -185,7 +202,9 @@ export function Checkout({ cart, csrfToken }: { cart: Cart; csrfToken: string })
               <button disabled={busy || !data.paymentMethods.length} type="submit">{busy ? "Submitting…" : "Submit order"}</button>
             </form>
           )}
-          <button disabled={busy} type="button" onClick={() => void resolve()}>Resolve or replace this review</button>
+          <button className="button-secondary" disabled={busy} type="button" onClick={() => void resolve()}>
+            {error ? "Check outcome or change referral" : "Change details or referral"}
+          </button>
         </section>
       )}
       {error && <ErrorMessage>{error}</ErrorMessage>}

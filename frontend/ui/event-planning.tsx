@@ -122,6 +122,10 @@ export function QuoteEditor({ event, termsVersion, commands }: { event: Merchant
         try { setPreview(moneyMinor(e.currentTarget.value, "the quote total", 2)); }
         catch { setPreview(undefined); }
       }}>Quote total (MYR)</EventField>
+    <EventField name="deliveryFee" inputMode="decimal" maxLength={10} required
+      initial={quote?.deliveryFeeMinor === undefined ? "" : (quote.deliveryFeeMinor / 100).toFixed(2)}
+      aria-describedby="delivery-help">Delivery included in the total (MYR)</EventField>
+    <p id="delivery-help">Enter the delivery fee charged to the customer, or 0 for no delivery fee.</p>
     {preview !== undefined && <p>Deposit {money(Math.ceil(preview / 2))} · Balance {money(Math.floor(preview / 2))}</p>}
     {invoicesEnabled && <details open={billingRows.length > 0 || undefined}>
       <summary>Invoice billing details</summary>

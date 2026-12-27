@@ -14,7 +14,9 @@ from . import infrastructure as store
 from .domain import (
     ACTIVE_INTENTS,
     charge_state_after_payout,
+    check_allocation,
     check_version,
+    delivery_portion,
     movement_reference,
     next_intent_state,
     payout_time,
@@ -45,31 +47,38 @@ class RefundService:
         charge_id = uuid(charge_id)
         receipt_id = uuid(body.get("receiptId"))
         amount = positive_integer(body.get("amountMinor"), "the refund amount")
+        delivery = delivery_portion(body, amount)
         expected = positive_integer(body.get("expectedVersion"), "the charge version")
         explanation = reason(body.get("reason"))
         with self.db.transaction() as conn:
             def reserve():
-                _, charge = store.lock_parent_and_charge(conn, charge_id)
+                parent, charge = store.lock_parent_and_charge(conn, charge_id)
                 check_version(charge, expected)
                 receipt = store.lock_receipt(conn, charge_id, receipt_id)
                 totals = store.receipt_refunds(conn, receipt_id)
                 if amount > receipt["amount_minor"] - totals["posted"] - totals["reserved"]:
                     raise refund_limit()
+                if delivery is not None:
+                    quote, allocations = store.bill_refunds(conn, charge)
+                    check_allocation(parent, charge, quote, allocations, amount, delivery)
 
                 now = _database_time(conn)
-                intent = store.reserve_intent(conn, receipt_id, actor_id, amount, explanation, now)
+                intent = store.reserve_intent(conn, receipt_id, actor_id, amount, explanation, now, delivery=delivery)
                 charge = settlement.update_charge(conn, charge_id, charge["state"])
                 settlement.record_audit(conn, actor_id, intent["id"], "RESERVE_REFUND", context, {
                     "chargeId": charge_id, "receiptId": receipt_id, "amountMinor": amount, "state": RefundStatus.RESERVED,
+                    **({"deliveryMinor": delivery} if delivery is not None else {}),
                 })
                 return {
                     "refundIntentId": str(intent["id"]), "state": RefundStatus.RESERVED,
                     "charge": _project_charge(conn, charge, now),
                 }
 
-            return command(conn, actor_id, "reserveRefund", context, [
-                charge_id, receipt_id, amount, expected, explanation,
-            ], reserve)
+            # Keep the original digest for retries of reservations made before delivery allocation.
+            request = [charge_id, receipt_id, amount, expected, explanation]
+            if delivery is not None:
+                request.append(delivery)
+            return command(conn, actor_id, "reserveRefund", context, request, reserve)
 
     @LogUtil.operation("refunds.record_refund")
     def record_refund(self, actor, charge_id, body: dict, context: CapacityCommand) -> dict:

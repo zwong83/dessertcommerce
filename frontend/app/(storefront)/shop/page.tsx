@@ -2,7 +2,6 @@ import Link from "next/link";
 import { readBackend, type BackendRead } from "@/server/http/backend-client";
 import { requirePageSession } from "@/server/http/page-session";
 import { AddToCart } from "@/ui/cart-controls";
-import { Logout } from "@/ui/logout";
 import { Icon } from "@/ui/icons";
 import { shopOfferings } from "@/ui/shop-product-model";
 import "./shop.css";
@@ -54,7 +53,6 @@ export default async function CustomerShop({ searchParams }: { searchParams: Pro
         {cursor && <Link className="button button-quiet" href={category ? "/shop?" + new URLSearchParams({ category }) : "/shop"}>Back to first page</Link>}
         {products.nextCursor && <Link className="button button-secondary" href={"/shop?" + next}>More desserts <Icon name="arrow" size={16} /></Link>}
       </div>
-      <Logout csrfToken={session.csrfToken} login="/login" />
     </main>
   );
 }

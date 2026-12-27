@@ -2725,6 +2725,12 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 1500
+                  },
+                  "deliveryFeeMinor": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 999999999,
+                    "description": "Delivery included in the final quote total in sen."
                   }
                 },
                 "required": [
@@ -2899,6 +2905,14 @@
                           "type": "string",
                           "minLength": 1,
                           "maxLength": 120
+                        },
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "PRODUCT",
+                            "DELIVERY",
+                            "OTHER"
+                          ]
                         }
                       },
                       "required": [
@@ -3828,6 +3842,10 @@
                     "type": "string",
                     "format": "email",
                     "maxLength": 254
+                  },
+                  "referralCode": {
+                    "type": "string",
+                    "pattern": "^[a-zA-Z0-9]{4,20}$"
                   }
                 },
                 "required": [
@@ -3957,6 +3975,10 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 500
+                  },
+                  "deliveryMinor": {
+                    "type": "integer",
+                    "minimum": 0
                   }
                 },
                 "required": [
@@ -6202,6 +6224,10 @@
             "type": "string",
             "format": "email",
             "maxLength": 254
+          },
+          "referralCode": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9]{4,20}$"
           }
         },
         "required": [
@@ -6819,6 +6845,10 @@
               "$ref": "#/components/schemas/CateringCatalogueItem"
             },
             "description": "Optional products from the shared published catalogue. Product IDs must be unique. Each quantity must meet its current catering minimum; omission or an empty list permits a custom catering request. Merchant quotation determines the payable price."
+          },
+          "referralCode": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9]{4,20}$"
           }
         },
         "required": [
@@ -6984,6 +7014,12 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 1500
+          },
+          "deliveryFeeMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 999999999,
+            "description": "Delivery included in the final quote total in sen."
           }
         },
         "required": [
@@ -7137,6 +7173,14 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 120
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "PRODUCT",
+                          "DELIVERY",
+                          "OTHER"
+                        ]
                       }
                     },
                     "required": [
@@ -8983,6 +9027,14 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 120
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "PRODUCT",
+                          "DELIVERY",
+                          "OTHER"
+                        ]
                       }
                     },
                     "required": [

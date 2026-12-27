@@ -58,3 +58,8 @@ const invoicesDestination = new URL("../frontend/contracts/event-invoices-v1.ts"
 const invoiceTypes = "// Generated from the event invoice extension.\n"
   + astToString(await openapiTS(JSON.parse(await readFile(invoicesSource, "utf8"))));
 await writeOrCheckContract(invoicesDestination, invoiceTypes, check);
+
+const commissions = new URL("../output/SD/contracts/commissions-v1.openapi.json", import.meta.url);
+const commissionTypes = "// Generated from the sales commission extension.\n"
+  + astToString(await openapiTS(JSON.parse(await readFile(commissions, "utf8"))));
+await writeOrCheckContract(new URL("../frontend/contracts/commissions-v1.ts", import.meta.url), commissionTypes, check);

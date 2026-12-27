@@ -50,6 +50,14 @@ class Settings:
             local = loopback and "production" not in {
                 os.environ.get("NODE_ENV"), os.environ.get("SWEETCOMMERCE_ENV"),
             }
+            private_phone = os.environ.get("SWEETCOMMERCE_PRIVATE_PHONE") == "true"
+            if private_phone and not (
+                os.environ.get("SWEETCOMMERCE_ENV") == "development"
+                and os.environ.get("NODE_ENV") == "development"
+                and re.fullmatch(r"https://[a-z0-9-]+\.[a-z0-9-]+\.ts\.net:8443", origin)
+                and urlsplit(dsn).hostname == "127.0.0.1"
+            ):
+                raise ValueError
             otp = os.environ.get("SWEETCOMMERCE_SYNTHETIC_OTP", "")
             synthetic = local and os.environ.get("SWEETCOMMERCE_OTP_MODE") == "synthetic" and re.fullmatch(r"[0-9]{6}", otp)
             pool_size = int(os.environ.get("SWEETCOMMERCE_DB_POOL", "8"))
@@ -68,7 +76,9 @@ class Settings:
             if object_key is not None and not re.fullmatch(r"[A-Za-z0-9_-]{43}", object_key):
                 raise ValueError
             storage_key = base64.urlsafe_b64decode(object_key + "=") if object_key else None
-            if not local and (otp_gateway is None or object_gateway is None):
+            if not (local or private_phone) and (otp_gateway is None or object_gateway is None):
+                raise ValueError
+            if private_phone and phone_verification == "true" and otp_gateway is None:
                 raise ValueError
             if pool_size < 1 or send_budget < 1:
                 raise ValueError
@@ -76,7 +86,7 @@ class Settings:
             raise unavailable() from None
 
         return cls(
-            dsn, identity_key, origin, otp if synthetic else None, local, pool_size, send_budget,
+            dsn, identity_key, origin, otp if synthetic else None, local or private_phone, pool_size, send_budget,
             os.environ.get("SWEETCOMMERCE_TERMS_VERSION"), os.environ.get("SWEETCOMMERCE_TERMS_TEXT"),
             os.environ.get("SWEETCOMMERCE_PICKUP_DISPLAY"), os.environ.get("SWEETCOMMERCE_DUITNOW_QR_URL"),
             whatsapp_url, otp_gateway, object_gateway, storage_key, phone_verification == "true",

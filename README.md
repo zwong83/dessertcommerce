@@ -57,11 +57,40 @@ The frontend includes a standalone web manifest, Gather Dessert PNG icons and an
 
 The service worker registers only in production on secure contexts. It caches only `/offline.html`; account pages, orders, invoices, API responses and payment requests are never cached by it. Offline navigation shows a reconnect message. It does not queue or replay purchases/uploads. After a lost connection during submission, inspect the order status before retrying. Offline support starts after the first successful online visit and worker installation.
 
-For a production-like local check, build an isolated copy with `npm run build`, then run `npm run start`. `npm run dev:persistent` remains a development launcher and does not register the worker. An iPhone cannot reach the PC through `localhost`: an HTTPS deployment or a separately configured secure test address is needed. Configure the backend's allowed origin to match that address; do not disable origin checks or expose PostgreSQL. No public tunnel or deployment is created by this change.
+### Use a stable private address from your phone
+
+For personal testing, `npm run phone` uses [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve) and the installed local database described above. It runs a production build with test ordering settings. Changes to accounts and orders persist in `sweetcommerce_local`. Use test data only. Password sign-in works without a code. The launcher disables simulated verification codes on the phone.
+
+1. Install [Tailscale](https://tailscale.com/download) on the PC and phone. Sign in to the same private Tailscale network on both and connect them. Use a network you trust. Other devices allowed by its access rules can reach the shop, and the HTTPS certificate makes the device DNS name public.
+2. Stop **SweetCommerce Persistent** if it is running. From the repository root, run `npm.cmd run phone` in PowerShell. Follow the Tailscale prompt to enable HTTPS if needed. Leave the terminal open and the PC awake.
+3. Once Next.js and Serve are ready, open the printed HTTPS address including `:8443` in Safari. Check that the shop opens, then add it to the Home Screen. Replace any old icon pointing to a temporary preview. Use this same HTTPS address on the PC for sign-in.
+4. Press **Ctrl+C** to stop sharing. Run `npm.cmd run phone` again to resume. The address stays the same while the Tailscale device and network DNS names stay the same. The app needs the PC online and both devices connected to Tailscale.
+
+This mode reserves HTTPS port 8443 on Tailscale for the web interface. The API, database and Next.js listener stay on loopback. For a public shop or access while the PC is off, see [Deploy with shared state](#deploy-with-shared-state).
+
+### Local checks
+
+For a production-like local check, build an isolated copy with `npm run build`, then run `npm run start`. `npm run dev:persistent` remains a development launcher and does not register the worker. An iPhone cannot reach the PC through `localhost`. Configure the backend's allowed origin to match the HTTPS address. Keep origin checks enabled and PostgreSQL private.
 
 Regenerate committed icons from the existing logo with `node scripts/generate-pwa-icons.mjs`. When changing offline content, increment the version in `frontend/public/sw.js`. Worker updates delete only this app's older public-fallback caches. To roll back offline support, ship a replacement worker that clears those caches and unregisters itself; simply removing the registration component does not remove existing installed workers.
 
 Before release, check Add to Home Screen, standalone navigation, sign-in, image upload, PDF download, reconnect behaviour and updates on a physical iPhone. Desktop and simulated worker checks do not establish iOS compatibility.
+
+## Sales referrals and commissions
+
+Restart **SweetCommerce Persistent** after updating. Its migration step applies `0013-sales-commissions.sql` and `0014-sales-targets.sql`. Existing orders and catering requests keep their original prices and remain unassigned.
+
+1. Open **Merchant → Sales & Commissions → Sales team → Invite salesperson**. Enter the public name, a unique code, the starting month and the percentage. Send the one-time setup link privately. It expires in 72 hours. Generating a replacement invalidates the previous one.
+2. The salesperson opens the invitation and signs in or creates a personal customer account. After accepting, **Profile → My sales & commission** opens `/sales`. Share the public `/r/CODE` link or code with customers. Links use the current website address, so use an address the recipient can reach.
+3. A customer can review, change or remove the referral at checkout or when requesting catering. A saved selection lasts up to seven days on that browser and clears after successful submission or sign-out. With browser storage blocked, enter the code manually.
+4. For catering, specify the delivery amount already included in the quote, including zero. Classify extra charges. For partial refunds involving both sales and delivery, specify the refunded delivery amount. Ambiguous amounts require review.
+5. Select a completed month in **Commissions**. Review each salesperson's breakdown and corrections before approving. Record a payment reference after paying externally. Recording the reference does not move funds.
+
+**Overview** and **Sales performance** show fully paid, completed referrals after confirmed refunds, including delivery. Presets show completed periods in Malaysia time. Use **Custom** for the current day or any range of up to 366 days. Select a previous period, the same dates last year or an adjacent interval for comparison. Growth is undefined if the earlier period had no sales.
+
+In **Sales targets**, select a salesperson and set a recurring monthly goal in RM. Enter zero to clear it from a selected month. Goals are prorated by calendar day for partial months. Each salesperson sees their own progress under **My targets**. Targets and growth filters have no effect on commission calculations.
+
+The completion month in Malaysia time determines the rate. Only fully paid, completed sales qualify. Commission is the rate times monthly sales less included delivery, rounded once to the nearest sen. At 5%, RM 10,000 of sales including RM 500 delivery earns RM 475. Approved statements stay locked. Later changes appear in the first open month after the original statement using its original rate. Missing rates, unresolved allocations and negative balances block approval.
 
 ## Backend processes
 

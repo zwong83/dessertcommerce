@@ -7,6 +7,7 @@ from sweetcommerce.constants import MoneyLimits
 from sweetcommerce.enums.events import EventStatus
 from sweetcommerce.enums.problems import ProblemCode
 from ..capacity.domain import uuid
+from ..commissions.staff import normalize_code
 from ..problems import (
     InvalidTransition,
     Problem,
@@ -32,13 +33,13 @@ REQUEST_FIELDS = (
     "eventDate", "startAt", "expectedEndAt", "setupReadyAt", "venue", "guestCount", "budgetMinor",
     "occasion", "theme", "specialRequirements", "contactName", "phone",
 )
-OPTIONAL_REQUEST_FIELDS = ("notificationEmail", "catalogueItems")
+OPTIONAL_REQUEST_FIELDS = ("notificationEmail", "catalogueItems", "referralCode")
 MAX_CATERING_PRODUCTS = 100
 QUOTE_FIELDS = (
     "totalMinor", "depositDueAt", "balanceDueAt", "resourceWindow", "packageSummary", "equipment",
     "extraChargeTerms", "termsVersion", "resourceAssessment", "schedule", "serviceSummary",
 )
-QUOTE_BILLING_FIELDS = ("invoiceLines", "billingName", "billingAddress")
+QUOTE_BILLING_FIELDS = ("invoiceLines", "billingName", "billingAddress", "deliveryFeeMinor")
 ACCEPT_FIELDS = ("quoteId", "quoteVersion", "termsVersion")
 RESCHEDULE_FIELDS = ("schedule", "resourceWindow", "consent", "reason", "obligationDisposition", "balancePlan")
 ACTION_FIELDS = (
@@ -175,6 +176,8 @@ def intake(body):
     # Empty selections retain the normalized shape used by historical replay digests.
     if selected:
         result["catalogueItems"] = selected
+    if "referralCode" in body:
+        result["referralCode"] = normalize_code(body["referralCode"])
     return result
 
 
@@ -234,6 +237,8 @@ def quote_details(body):
         key: text(body[key], "the quote details", 1500)
         for key in ("packageSummary", "serviceSummary", "extraChargeTerms")
     }
+    if "deliveryFeeMinor" in body:
+        snapshot["deliveryFeeMinor"] = integer(body["deliveryFeeMinor"], "the delivery portion of the total", 0, total)
     if "invoiceLines" in body:
         snapshot["invoiceLines"] = invoice_lines(body["invoiceLines"], total)
     for key, limit in (("billingName", 120), ("billingAddress", 500)):
@@ -331,8 +336,9 @@ def service_entries(body, key, fields):
 def extra_lines(value):
     result = []
     for line in entries(value, 40, minimum=1):
-        object_fields(line, ("item", "reason", "amountMinor"))
+        object_fields(line, ("item", "reason", "amountMinor"), ("kind",))
         result.append({
+            "kind": choice(line.get("kind", "OTHER"), ("PRODUCT", "DELIVERY", "OTHER"), "the extra charge type"),
             "item": text(line["item"], "the extra item", 120),
             "reason": text(line["reason"], "the extra charge reason", 500),
             "amountMinor": integer(line["amountMinor"], "the extra amount", 1, MAX_MONEY),

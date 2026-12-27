@@ -12,10 +12,12 @@ import { AccountPhone, internationalPhone } from "./account-phone";
 import { meetsPasswordRules, PasswordChecklist, usernamePattern } from "./customer-password-policy";
 import { ErrorMessage } from "./error-message";
 import { PasswordField } from "./password-field";
+import { bindReferral } from "./referral-model";
 
 type Intent = "login" | "signup";
 type Method = "phone" | "password";
-type Destination = "/shop" | "/events" | "/events/new" | "/profile";
+type Destination = "/shop" | "/events" | "/events/new" | "/profile" | "/sales" | "/sales/join";
+type Session = components["schemas"]["Session"];
 type Challenge = components["schemas"]["Challenge"] & { phone: string };
 type Registration = components["schemas"]["Registration"];
 const signupPasswordError = "Meet all five password requirements before continuing.";
@@ -103,8 +105,10 @@ export function CustomerAccess({ destination, customerPhoneVerification }: {
     const data = new FormData(event.currentTarget);
     if (usesPassword) {
       void perform(async () => {
-        await authPost("auth/customer/password", { username: String(data.get("username")).trim(), password: String(data.get("password")) });
-        finish();
+        const session = await authPost<Session>("auth/customer/password", {
+          username: String(data.get("username")).trim(), password: String(data.get("password")),
+        });
+        finish(session);
       });
       return;
     }
@@ -137,8 +141,8 @@ export function CustomerAccess({ destination, customerPhoneVerification }: {
       };
       if (!customerPhoneVerification) {
         void perform(async () => {
-          await authPost("auth/customer/registration", { registration: details, phone: phoneNumber });
-          finish();
+          const session = await authPost<Session>("auth/customer/registration", { registration: details, phone: phoneNumber });
+          finish(session);
         });
         return;
       }
@@ -147,7 +151,8 @@ export function CustomerAccess({ destination, customerPhoneVerification }: {
     void perform(() => requestCode(phoneNumber));
   }
 
-  function finish() {
+  function finish(session: Session) {
+    bindReferral(session.accountId);
     setRegistration(null);
     setSignupPassword("");
     router.replace(destination);
@@ -164,10 +169,10 @@ export function CustomerAccess({ destination, customerPhoneVerification }: {
     event.preventDefault();
     if (!challenge || (signingUp && !registration)) return;
     void perform(async () => {
-      await authPost("auth/customer/otp/verify", {
+      const session = await authPost<Session>("auth/customer/otp/verify", {
         intent, challengeId: challenge.challengeId, code, ...(registration ? { registration } : {}),
       });
-      finish();
+      finish(session);
     });
   }
 
