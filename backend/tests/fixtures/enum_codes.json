@@ -30,6 +30,7 @@
   },
   "sweetcommerce.enums.identity.Role": {
     "CUSTOMER": "CUSTOMER",
+    "SALESPERSON": "SALESPERSON",
     "ADMIN": "ADMIN"
   },
   "sweetcommerce.enums.identity.Purpose": {
@@ -43,7 +44,9 @@
     "SIGN_IN": "PASSWORD_SIGN_IN",
     "SIGN_UP": "PASSWORD_SIGN_UP",
     "CHANGE": "PASSWORD_CHANGE",
-    "MERCHANT_SIGN_IN": "MERCHANT_PASSWORD_SIGN_IN"
+    "MERCHANT_SIGN_IN": "MERCHANT_PASSWORD_SIGN_IN",
+    "SALESPERSON_SIGN_IN": "SALESPERSON_PASSWORD_SIGN_IN",
+    "SALESPERSON_SETUP": "SALESPERSON_SETUP"
   },
   "sweetcommerce.enums.invoices.InvoiceKind": {
     "BOOKING": "booking",

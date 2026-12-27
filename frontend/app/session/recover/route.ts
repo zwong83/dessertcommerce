@@ -7,7 +7,8 @@ import { loginUrl, sessionEnded } from "@/session-recovery";
 // since the browser may already have signed in again in another tab.
 export async function GET(request: Request) {
   const query = new URL(request.url).searchParams;
-  const merchant = query.get("merchant") === "1";
+  const role = query.get("role");
+  const portal = role === "ADMIN" || role === "SALESPERSON" ? role : "CUSTOMER";
   const headers = new Headers({ "Cache-Control": "private, no-store" });
   let ended = false;
   if (requestCookie(request, sessionCookieName)) {
@@ -21,6 +22,6 @@ export async function GET(request: Request) {
       }
     }
   }
-  headers.set("Location", loginUrl(merchant, query.get("next"), ended));
+  headers.set("Location", loginUrl(portal, query.get("next"), ended));
   return new Response(null, { status: 303, headers });
 }

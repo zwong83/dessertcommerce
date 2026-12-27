@@ -1,10 +1,12 @@
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from uuid import uuid4
 
 import psycopg
 import pytest
 
 from sweetcommerce.migrate import MIGRATIONS, migrate
+from test_commission_earnings import COMPLETED, _order
 
 
 def test_postgres_16_migration_bootstrap_and_repeatable_history(dsns, applied):
@@ -94,6 +96,69 @@ def test_0002_preserves_existing_standard_charge_and_top_up(dsns):
         conn.rollback()
 
 
+def test_0015_preserves_sales_history_and_customer_identity_for_reinvitation(dsns):
+    migrations = Path(__file__).resolve().parents[2] / "db" / "migrations"
+    customer, merchant, person, buyer = uuid4(), uuid4(), uuid4(), uuid4()
+    with psycopg.connect(dsns["migration"]) as conn:
+        conn.execute("CREATE SCHEMA sales_upgrade")
+        conn.execute("SET LOCAL search_path TO sales_upgrade")
+
+        def apply(name):
+            sql = (migrations / name).read_text().replace("sweetcommerce.", "sales_upgrade.")
+            conn.execute(sql.replace("SCHEMA sweetcommerce ", "SCHEMA sales_upgrade "), prepare=False)
+
+        for version, name in MIGRATIONS:
+            if version < 15:
+                apply(name)
+        conn.execute("""
+            INSERT INTO account (id, role, phone_e164)
+            VALUES (%s, 'CUSTOMER', '+60100000001'), (%s, 'ADMIN', '+60100000002'), (%s, 'CUSTOMER', '+60100000003')
+        """, (customer, merchant, buyer))
+        conn.execute("""
+            INSERT INTO customer_profile (account_id, display_name, username, password_hash)
+            VALUES (%s, 'Mei', 'mei', '$argon2id$original')
+        """, (customer,))
+        conn.execute("""
+            INSERT INTO sales_person (id, account_id, display_name, code) VALUES (%s, %s, 'Mei', 'MEI26')
+        """, (person, customer))
+        conn.execute("""
+            INSERT INTO commission_rate (person_id, effective_month, rate_bps, actor_id)
+            VALUES (%s, '2026-12-01', 500, %s)
+        """, (person, merchant))
+        conn.execute("""
+            INSERT INTO sales_target (person_id, effective_month, amount_minor, actor_id)
+            VALUES (%s, '2026-12-01', 250000, %s)
+        """, (person, merchant))
+        conn.execute("""
+            INSERT INTO commission_statement (id, person_id, month, status, snapshot, approved_at, approved_by)
+            VALUES (gen_random_uuid(), %s, '2026-12-01', 'APPROVED', '{"commissionMinor":500}', now(), %s)
+        """, (person, merchant))
+        order, _ = _order(conn, person, buyer, "ORD-EXISTING", 10000, 0, COMPLETED)
+        personal_order, _ = _order(conn, None, customer, "ORD-PERSONAL", 5000, 0, None)
+
+        apply(dict(MIGRATIONS)[15])
+        assert conn.execute("""
+            SELECT a.role, p.username, p.password_hash FROM account a JOIN customer_profile p ON p.account_id=a.id
+            WHERE a.id=%s
+        """, (customer,)).fetchone() == ("CUSTOMER", "mei", "$argon2id$original")
+        assert conn.execute("SELECT * FROM salesperson_profile").fetchall() == []
+        assert conn.execute("""
+            SELECT account_id, legacy_customer_id, version, code FROM sales_person WHERE id=%s
+        """, (person,)).fetchone() == (None, customer, 2, "MEI26")
+        assert conn.execute("""
+            SELECT account_id, sales_person_id, sales_completed_at FROM standard_order WHERE id=%s
+        """, (order,)).fetchone() == (buyer, person, COMPLETED)
+        assert conn.execute("SELECT account_id FROM standard_order WHERE id=%s", (personal_order,)).fetchone() == (customer,)
+        assert conn.execute("""
+            SELECT rate_bps, amount_minor, status, snapshot FROM commission_rate
+            JOIN sales_target USING (person_id, effective_month) JOIN commission_statement USING (person_id)
+            WHERE person_id=%s
+        """, (person,)).fetchone() == (500, 250000, "APPROVED", {"commissionMinor": 500})
+        with pytest.raises(psycopg.errors.ForeignKeyViolation), conn.transaction():
+            conn.execute("UPDATE sales_person SET account_id=%s WHERE id=%s", (customer, person))
+        conn.rollback()
+
+
 def test_refuses_changed_history(dsns, applied):
     with psycopg.connect(dsns["migration"], autocommit=True) as connection:
         digest, = connection.execute("SELECT sha256 FROM schema_migration WHERE version = 1").fetchone()
@@ -106,8 +171,6 @@ def test_refuses_changed_history(dsns, applied):
 
 
 def test_rollback_when_transaction_catches_database_error(db):
-    from uuid import uuid4
-
     account = uuid4()
     with pytest.raises(RuntimeError, match="did not commit"):
         with db.transaction() as connection:

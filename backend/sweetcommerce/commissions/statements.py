@@ -101,7 +101,7 @@ def _summaries(conn, people, now, month, *, admin):
 
 
 def report(conn, actor, now, month, *, admin):
-    owner = require_role(actor, Role.ADMIN if admin else Role.CUSTOMER)
+    owner = require_role(actor, Role.ADMIN if admin else Role.SALESPERSON)
     current = _current_month(now)
     month = current if month is None else month
     month_start(month)

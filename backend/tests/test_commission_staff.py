@@ -7,6 +7,7 @@ from uuid import UUID, uuid4
 
 import pytest
 
+from conftest import insert_sales_account
 from sweetcommerce.commissions import staff
 from sweetcommerce.identity.domain import Session
 from sweetcommerce.problems import AccessDenied, InvalidTransition, ResourceNotFound, ValidationProblem, VersionConflict
@@ -23,7 +24,10 @@ def conn(db):
 def account(conn, clock, role="CUSTOMER"):
     account_id = str(uuid4())
     phone = "+601" + str(uuid4().int % 10**8).zfill(8)
-    conn.execute("INSERT INTO account (id, role, phone_e164) VALUES (%s, %s, %s)", (account_id, role, phone))
+    if role == "SALESPERSON":
+        insert_sales_account(conn, account_id, phone)
+    else:
+        conn.execute("INSERT INTO account (id, role, phone_e164) VALUES (%s, %s, %s)", (account_id, role, phone))
     return Session(account_id, role, "test", clock() + timedelta(days=4))
 
 
@@ -90,62 +94,84 @@ def invitation(conn, clock, merchant):
     return staff.create_person(conn, merchant, clock(), PERSON)
 
 
-def test_invite_binds_one_customer_once_without_changing_account_role(conn, clock, merchant, invitation):
-    customer = account(conn, clock)
-    other = account(conn, clock)
+def test_invite_binds_one_salesperson_once_and_excludes_customers(conn, clock, merchant, invitation):
+    salesperson = account(conn, clock, "SALESPERSON")
+    other = account(conn, clock, "SALESPERSON")
     body = {"token": invitation["token"]}
-    with pytest.raises(AccessDenied):
-        staff.join(conn, merchant, clock(), body)
+    for actor in (account(conn, clock), merchant):
+        with pytest.raises(AccessDenied):
+            staff.join(conn, actor, clock(), body)
     clock.advance(hours=72, seconds=-1)
-    assert staff.join(conn, customer, clock(), body) == {"ok": True}
-    for actor in (customer, other):
+    assert staff.join(conn, salesperson, clock(), body) == {"ok": True}
+    for actor in (salesperson, other):
         with pytest.raises(ValidationProblem):
             staff.join(conn, actor, clock(), body)
     row = conn.execute("""
         SELECT s.*, a.role FROM sales_person s JOIN account a ON s.account_id = a.id WHERE s.id = %s
     """, (invitation["id"],)).fetchone()
-    assert (row["account_id"], row["role"], row["version"]) == (UUID(customer.account_id), "CUSTOMER", 2)
+    assert (row["account_id"], row["role"], row["version"]) == (UUID(salesperson.account_id), "SALESPERSON", 2)
     assert row["invite_hash"] is None and row["invite_expires_at"] is None
-    audit = conn.execute("SELECT * FROM audit_event WHERE actor_id = %s", (customer.account_id,)).fetchall()
+    audit = conn.execute("SELECT * FROM audit_event WHERE actor_id = %s", (salesperson.account_id,)).fetchall()
     assert len(audit) == 1 and audit[0]["resource_id"] == UUID(invitation["id"])
     assert body["token"] not in str(audit)
     second = staff.create_person(conn, merchant, clock(), {**PERSON, "code": "NEXT"})
     with pytest.raises(ValidationProblem):
-        staff.join(conn, customer, clock(), {"token": second["token"]})
+        staff.join(conn, salesperson, clock(), {"token": second["token"]})
     assert staff.join(conn, other, clock(), {"token": second["token"]}) == {"ok": True}
 
 
 def test_malformed_and_expired_links_do_not_claim_membership(conn, clock, invitation):
-    customer = account(conn, clock)
+    salesperson = account(conn, clock, "SALESPERSON")
     for token in (None, [], "abc", "A" * 43):
         with pytest.raises(ValidationProblem):
-            staff.join(conn, customer, clock(), {"token": token})
+            staff.join(conn, salesperson, clock(), {"token": token})
     clock.advance(hours=72)
     with pytest.raises(ValidationProblem):
-        staff.join(conn, customer, clock(), {"token": invitation["token"]})
+        staff.join(conn, salesperson, clock(), {"token": invitation["token"]})
     assert conn.execute("SELECT account_id, version FROM sales_person").fetchone() == {"account_id": None, "version": 1}
 
 
 def test_referrals_require_active_claimed_non_self_and_show_only_public_fields(conn, clock, invitation):
-    customer, salesperson = account(conn, clock), account(conn, clock)
+    customer, salesperson = account(conn, clock), account(conn, clock, "SALESPERSON")
     assert staff.resolve_referral(conn, customer, None) is None
     with pytest.raises(ValidationProblem):
         staff.resolve_referral(conn, customer, "MEI26")
     staff.join(conn, salesperson, clock(), {"token": invitation["token"]})
     assert staff.lookup(conn, customer, clock(), " mei26 ") == {"displayName": "Mei Tan", "code": "MEI26"}
     assert staff.resolve_referral(conn, customer, "MeI26") == UUID(invitation["id"])
-    for actor, code in ((customer, "OTHER"), (customer, ""), (salesperson, "MEI26")):
+    with pytest.raises(AccessDenied):
+        staff.lookup(conn, salesperson, clock(), "MEI26")
+    with pytest.raises(AccessDenied):
+        staff.resolve_referral(conn, salesperson, "MEI26")
+    for code in ("OTHER", ""):
         with pytest.raises(ValidationProblem):
-            staff.lookup(conn, actor, clock(), code)
+            staff.lookup(conn, customer, clock(), code)
         with pytest.raises(ValidationProblem):
-            staff.resolve_referral(conn, actor, code)
+            staff.resolve_referral(conn, customer, code)
     conn.execute("UPDATE account SET status = 'DISABLED' WHERE id = %s", (salesperson.account_id,))
     with pytest.raises(ValidationProblem):
         staff.resolve_referral(conn, customer, "MEI26")
 
 
+def test_migrated_customer_cannot_self_refer_after_reinvitation_with_different_phone(conn, clock, merchant):
+    original = account(conn, clock)
+    salesperson = account(conn, clock, "SALESPERSON")
+    person = uuid4()
+    conn.execute("""
+        INSERT INTO sales_person (id, legacy_customer_id, display_name, code, version)
+        VALUES (%s, %s, 'Mei', 'MEI26', 2)
+    """, (person, original.account_id))
+    invite = staff.invite(conn, merchant, clock(), str(person), {"version": 2})
+    staff.join(conn, salesperson, clock(), {"token": invite["token"]})
+    with pytest.raises(ValidationProblem):
+        staff.lookup(conn, original, clock(), "MEI26")
+    with pytest.raises(ValidationProblem):
+        staff.resolve_referral(conn, original, "MEI26")
+    assert staff.resolve_referral(conn, account(conn, clock), "MEI26") == person
+
+
 def test_reissue_revokes_previous_link_and_cannot_reassign_joined_person(conn, clock, merchant, invitation):
-    salesperson = account(conn, clock)
+    salesperson = account(conn, clock, "SALESPERSON")
     person_id = invitation["id"]
     with pytest.raises(AccessDenied):
         staff.invite(conn, salesperson, clock(), person_id, {"version": 1})
@@ -182,15 +208,16 @@ def test_suspending_unclaimed_person_revokes_token_and_reserves_code(conn, clock
     with pytest.raises(InvalidTransition):
         staff.create_person(conn, merchant, clock(), PERSON)
     assert staff.set_active(conn, merchant, clock(), person_id, {"version": 2, "active": True}) == {"ok": True}
+    salesperson = account(conn, clock, "SALESPERSON")
     with pytest.raises(ValidationProblem):
-        staff.join(conn, customer, clock(), {"token": invitation["token"]})
+        staff.join(conn, salesperson, clock(), {"token": invitation["token"]})
     fresh = staff.invite(conn, merchant, clock(), person_id, {"version": 3})
-    assert staff.join(conn, customer, clock(), {"token": fresh["token"]}) == {"ok": True}
+    assert staff.join(conn, salesperson, clock(), {"token": fresh["token"]}) == {"ok": True}
 
 
 def test_suspension_blocks_referrals_and_preserves_membership(conn, clock, merchant, invitation):
     person_id = invitation["id"]
-    salesperson, customer = account(conn, clock), account(conn, clock)
+    salesperson, customer = account(conn, clock, "SALESPERSON"), account(conn, clock)
     staff.join(conn, salesperson, clock(), {"token": invitation["token"]})
     staff.set_active(conn, merchant, clock(), person_id, {"version": 2, "active": False})
     with pytest.raises(ValidationProblem):
@@ -208,24 +235,24 @@ def test_suspension_blocks_referrals_and_preserves_membership(conn, clock, merch
     assert sorted(row["safe_change"]["active"] for row in events) == [False, True]
 
 
-def test_concurrent_claims_allow_one_customer_and_one_join_audit(db, clock):
+def test_concurrent_claims_allow_one_salesperson_and_one_join_audit(db, clock):
     with db.transaction() as conn:
         merchant = account(conn, clock, "ADMIN")
-        customers = [account(conn, clock), account(conn, clock)]
+        accounts = [account(conn, clock, "SALESPERSON") for _ in range(2)]
         invitation = staff.create_person(conn, merchant, clock(), PERSON)
     start = Barrier(2, timeout=10)
 
-    def claim(customer):
+    def claim(salesperson):
         with db.transaction() as conn:
             start.wait()
             try:
-                staff.join(conn, customer, clock(), {"token": invitation["token"]})
+                staff.join(conn, salesperson, clock(), {"token": invitation["token"]})
             except ValidationProblem:
                 return None
-            return UUID(customer.account_id)
+            return UUID(salesperson.account_id)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        results = list(pool.map(claim, customers))
+        results = list(pool.map(claim, accounts))
     assert results.count(None) == 1
     winner = next(actor_id for actor_id in results if actor_id)
     with db.connection() as conn:

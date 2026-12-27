@@ -111,7 +111,12 @@ test("the workspace keeps personnel and management controls out of personal sale
     assert.ok(mine.includes(label), label);
   }
   assert.doesNotMatch(mine, /All salespeople|Sales team|Sales by salesperson|Save target|secret/);
+  const referral = renderToStaticMarkup(createElement(SalesWorkspace, { ...base, admin: false, view: "referral" }));
+  assert.match(referral, /Share my referral/);
+  assert.match(referral, /\/r\/MEI26/);
+  assert.doesNotMatch(referral, /Invite salesperson|secret/);
   const team = renderToStaticMarkup(createElement(SalesWorkspace, { ...base, admin: true }));
+  assert.doesNotMatch(team, /My referral/);
   assert.match(team, /Sales by salesperson/);
   data.people.push({ ...person, id: "another", displayName: "Other person" });
   const denied = renderToStaticMarkup(createElement(SalesWorkspace, { ...base, admin: false }));

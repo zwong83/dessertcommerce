@@ -5,15 +5,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import CustomerSignIn from "../frontend/app/(storefront)/login/page";
 import { ReferralField, type useReferral } from "../frontend/ui/referral-field";
 
-test("U5 · Login can return to sales and setup without accepting arbitrary destinations", async () => {
+test("U5 · Customer login returns only to approved customer destinations", async () => {
   async function destination(next: string) {
     const page = await CustomerSignIn({ searchParams: Promise.resolve({ next }) });
     return page.props.children.props.destination;
   }
-  for (const path of ["/sales", "/sales/join", "/profile", "/events", "/events/new"]) {
+  for (const path of ["/profile", "/events", "/events/new"]) {
     assert.equal(await destination(path), path);
   }
-  for (const path of ["//elsewhere.test", "/sales/join?token=secret", "/merchant/commissions"]) {
+  for (const path of ["//elsewhere.test", "/sales", "/sales/join", "/sales/join?token=secret", "/merchant/commissions"]) {
     assert.equal(await destination(path), "/shop");
   }
 });

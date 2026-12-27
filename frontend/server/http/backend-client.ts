@@ -146,7 +146,8 @@ export async function readBackend<T>(path: string, query = ""): Promise<T> {
   } catch (error) {
     // Access can end between the page guard and a subsequent data request.
     if (error instanceof ApiProblem && sessionEnded(error.status, error.code)) {
-      redirect(recoveryUrl(path.startsWith("admin/")));
+      const sales = path === "commissions" || path === "commissions/growth" || path.startsWith("auth/sales/");
+      redirect(recoveryUrl(sales ? "SALESPERSON" : path.startsWith("admin/") ? "ADMIN" : "CUSTOMER"));
     }
     throw error;
   }

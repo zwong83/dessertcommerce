@@ -62,6 +62,7 @@
   .sg-periods button { padding-inline: .1rem; min-height: 44px; font-size: .8rem; }
   .sg-nav { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: .6rem; }
   .sg-nav button { font-size: .82rem; padding-inline: .2rem; }
+  .sg-nav button:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .sg-metrics .cc-card { padding: .8rem; }
   .sg-period-label small { flex-basis: 100%; }
   .sg-filters form label { width: 100%; }

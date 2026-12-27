@@ -1,12 +1,13 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import type { components } from "../../../frontend/contracts/standard-v1";
 import type { Queryable } from "../db";
 import { ApiProblem, validation } from "../http/problem";
 import { uuid } from "./store";
 
-export type CapacityActor = { accountId: string; role: "CUSTOMER" | "ADMIN" };
+export type CapacityActor = Pick<components["schemas"]["Session"], "accountId" | "role">;
 export type CapacityCommand = { idempotencyKey: string; requestId: string };
 
-export function requireRole(actor: CapacityActor | null | undefined, role: CapacityActor["role"]): string {
+export function requireRole(actor: CapacityActor | null | undefined, role: "CUSTOMER" | "ADMIN"): string {
   if (!actor) throw new ApiProblem("UNAUTHENTICATED", 401, "Sign in to continue.");
   if (actor.role !== role) throw new ApiProblem("FORBIDDEN", 403, "This action requires a different account role.");
   return uuid(actor.accountId);

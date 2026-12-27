@@ -1,15 +1,27 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { GET as recover } from "../frontend/app/session/recover/route";
 import { loginUrl, recoveryUrl, sessionEnded } from "../frontend/session-recovery";
 import { sessionFetch } from "../frontend/ui/session-fetch";
 
-test("session recovery preserves approved destinations and separates merchant login", () => {
-  assert.equal(loginUrl(false), "/login");
-  assert.equal(recoveryUrl(false, "/sales"), "/session/recover?next=%2Fsales");
-  assert.equal(loginUrl(false, "/sales", true), "/login?next=%2Fsales&session=ended");
-  assert.equal(loginUrl(true, "/profile", true), "/merchant/login?session=ended");
-  assert.equal(loginUrl(false, "//other.example"), "/login");
-  assert.equal(loginUrl(false, "/merchant"), "/login");
+test("session recovery preserves approved customer destinations and separates staff login", () => {
+  assert.equal(loginUrl("CUSTOMER"), "/login");
+  assert.equal(recoveryUrl("CUSTOMER", "/profile"), "/session/recover?next=%2Fprofile");
+  assert.equal(loginUrl("CUSTOMER", "/profile", true), "/login?next=%2Fprofile&session=ended");
+  assert.equal(loginUrl("ADMIN", "/profile", true), "/merchant/login?session=ended");
+  assert.equal(loginUrl("SALESPERSON", "/profile", true), "/sales/login?session=ended");
+  assert.equal(loginUrl("CUSTOMER", "//other.example"), "/login");
+  assert.equal(loginUrl("CUSTOMER", "/merchant"), "/login");
+  assert.equal(loginUrl("CUSTOMER", "/sales"), "/login");
+});
+
+test("the recovery endpoint returns guests to the correct portal without a session-ended notice", async () => {
+  for (const [role, expected] of [["ADMIN", "/merchant/login"], ["CUSTOMER", "/login"], ["SALESPERSON", "/sales/login"]] as const) {
+    const response = await recover(new Request(new URL(recoveryUrl(role), "https://example.test")));
+    assert.equal(response.status, 303);
+    assert.equal(response.headers.get("Location"), expected);
+    assert.equal(response.headers.get("Set-Cookie"), null);
+  }
 });
 
 test("invalid credentials, forbidden access and service errors do not expire sessions", () => {
@@ -32,5 +44,10 @@ test("protected form requests redirect only on session loss and preserve respons
   assert.deepEqual(await response.json(), { code: "UNAUTHENTICATED" });
   location.pathname = "/merchant/catalog";
   await sessionFetch("/api/v1/admin/products");
-  assert.deepEqual(redirects, ["/login?next=%2Fprofile&session=ended", "/merchant/login?session=ended"]);
+  location.pathname = "/sales";
+  await sessionFetch("/api/v1/commissions");
+  location.pathname = "/sales/profile";
+  await sessionFetch("/api/v1/auth/sales/account/password");
+  assert.deepEqual(redirects, ["/login?next=%2Fprofile&session=ended", "/merchant/login?session=ended",
+    "/sales/login?session=ended", "/sales/login?session=ended"]);
 });

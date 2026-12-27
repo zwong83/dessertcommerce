@@ -17,6 +17,32 @@ ORIGIN = "https://shop.example.test"
 API = "/api/v1"
 
 
+def insert_sales_account(conn, account_id, phone):
+    """Seed an unlinked sales profile for tests that bypass the identity service."""
+    conn.execute("INSERT INTO account (id, role, phone_e164) VALUES (%s, 'SALESPERSON', %s)", (account_id, phone))
+    conn.execute("""
+        INSERT INTO salesperson_profile (account_id, display_name, username, password_hash)
+        VALUES (%s, 'Salesperson', %s, '$argon2id$fixture')
+    """, (account_id, str(account_id).replace("-", "")))
+
+
+def session_headers(response):
+    return {
+        "Origin": ORIGIN, "X-CSRF-Token": response.json()["csrfToken"],
+        "Cookie": response.headers["set-cookie"].split(";", 1)[0],
+    }
+
+
+def activate_salesperson(client, token):
+    created = client.post(API + "/auth/sales/setup", headers={"Origin": ORIGIN}, json={
+        "token": token, "phone": "+60122223333",
+        "registration": {"name": "Mei", "username": "mei.sales", "password": "Abcdef1!"},
+    })
+    assert created.status_code == 201, created.text
+    assert created.json()["role"] == "SALESPERSON"
+    return session_headers(created)
+
+
 @pytest.fixture(scope="session")
 def dsns():
     names = {"migration": "SC_TEST_MIGRATION_DSN", "api": "SC_TEST_API_DSN", "worker": "SC_TEST_WORKER_DSN"}
@@ -120,8 +146,5 @@ def sign_in(client, db):
         assert created.status_code == 201, created.text
         result = client.post(API + verify, json={"challengeId": created.json()["challengeId"], "code": "123456"}, headers={"Origin": ORIGIN})
         assert result.status_code == 200, result.text
-        return result.json(), {
-            "Origin": ORIGIN, "X-CSRF-Token": result.json()["csrfToken"],
-            "Cookie": result.headers["set-cookie"].split(";", 1)[0],
-        }
+        return result.json(), session_headers(result)
     return login

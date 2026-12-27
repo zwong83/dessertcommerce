@@ -5,7 +5,7 @@ from uuid import uuid4
 import psycopg
 import pytest
 
-from conftest import API
+from conftest import API, insert_sales_account
 from sweetcommerce.db import one
 from sweetcommerce.events.domain import extra_lines, intake, quote_details
 from sweetcommerce.order.input import parse_checkout_review, parse_submit_order
@@ -66,7 +66,7 @@ def test_referral_is_canonical_for_review_submission_and_replay():
 def salesperson(db):
     account, person = uuid4(), uuid4()
     with db.transaction() as conn:
-        conn.execute("INSERT INTO account (id, role, phone_e164) VALUES (%s, 'CUSTOMER', '+60122223333')", (account,))
+        insert_sales_account(conn, account, "+60122223333")
         conn.execute("""
             INSERT INTO sales_person (id, account_id, display_name, code) VALUES (%s, %s, 'Mei', 'MEI26')
         """, (person, account))

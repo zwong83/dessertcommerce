@@ -5899,6 +5899,7 @@
             "type": "string",
             "enum": [
               "CUSTOMER",
+              "SALESPERSON",
               "ADMIN"
             ]
           },

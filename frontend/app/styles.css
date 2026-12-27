@@ -43,6 +43,7 @@ svg { flex: none; vertical-align: middle; }
   .site-header-inner { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
   .site-header-inner > .wordmark { justify-self: start; }
   .site-header-inner > .shell-nav { order: 0; grid-column: 2; flex-basis: auto; }
+  .site-header-inner.sales-portal > .shell-nav { grid-column: 3; justify-self: end; }
   .site-header-inner > :is(.customer-display-name, .button, .site-header-actions) { grid-column: 3; justify-self: end; }
 }
 .wordmark { display: inline-flex; align-items: center; gap: .65rem; text-decoration: none; font-family: var(--serif); font-size: 1.35rem; font-weight: 700; line-height: 1; white-space: nowrap; }
@@ -63,6 +64,7 @@ svg { flex: none; vertical-align: middle; }
 .skip-link:focus { transform: none; }
 .site-footer { padding: 1rem 0 1.35rem; border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: .65rem 1.25rem; justify-content: space-between; color: var(--muted); font-size: .86rem; }
 .site-footer span { font-weight: 700; }
+.site-footer nav { display: flex; flex-wrap: wrap; gap: .65rem 1.25rem; }
 main { min-width: 0; width: 100%; margin: clamp(1.2rem, 4vw, 3.5rem) auto; }
 main > :where(p, nav, section, ul, dl, form, fieldset) { margin-top: .9rem; }
 main > :where(section, fieldset):not([class]) { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: clamp(1rem, 3vw, 1.65rem); margin-block: 1rem; }
@@ -309,6 +311,9 @@ dd { margin: 0 0 .6rem; overflow-wrap: anywhere; }
   .site-header-inner, .site-footer, .shell-body { width: calc(100% - 1.5rem); }
   .site-header-inner { flex-wrap: wrap; gap: .5rem; padding-block: .55rem; }
   .site-header .shell-nav { order: 3; width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .site-header .sales-portal .shell-nav { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sales-portal .wordmark { font-size: 1.1rem; gap: .4rem; }
+  .sales-portal .site-header-actions .button { font-size: .85rem; padding-inline: .6rem; gap: .3rem; }
   .site-header .shell-nav a { justify-content: center; flex-direction: column; text-align: center; gap: .2rem; padding-inline: .2rem; font-size: .76rem; min-height: 50px; }
   .hero, .auth-page, .journey-grid, .cart-layout { grid-template-columns: minmax(0, 1fr); }
   .hero-copy { padding: 1.4rem; }

@@ -231,17 +231,31 @@ async function verifyBridge() {
         Cookie: adminLogin.headers.get("set-cookie")!.split(";", 1)[0],
         "X-CSRF-Token": (await adminLogin.json()).csrfToken,
       };
-      const salesperson = {
-        Origin: origin,
-        Cookie: other.headers.get("set-cookie")!.split(";", 1)[0],
-        "X-CSRF-Token": (await other.json()).csrfToken,
-      };
       const referralCode = "BRIDGE26";
       const invite = await expectJson<Invite>(await request("POST", "/admin/commissions/people", {
         displayName: "Bridge sales", code: referralCode, rateBps: 500, month: myt.format(new Date(now)).slice(0, 7),
       }, writeHeaders(), admin), 200, "Invite a salesperson");
-      await expectStatus(await request("POST", "/commissions/join", { token: invite.token }, writeHeaders(), salesperson),
-        200, "Accept the private invitation");
+      const credentials = { username: "bridge.sales", password: randomBytes(20).toString("hex") + "Aa1!" };
+      const guest = { Origin: origin, Cookie: "", "X-CSRF-Token": "" };
+      const setup = await request("POST", "/auth/sales/setup", {
+        token: invite.token, phone: "+60000000004", registration: { name: "Bridge sales", ...credentials },
+      }, {}, guest);
+      const account = await expectJson<{role: string; accountId: string}>(setup, 201, "Create a dedicated salesperson account");
+      assert.equal(account.role, "SALESPERSON");
+      const login = await request("POST", "/auth/sales/login", credentials, {}, guest);
+      const salesSession = await expectJson<{accountId: string; csrfToken: string}>(login, 200, "Sign in as salesperson");
+      assert.equal(salesSession.accountId, account.accountId);
+      const salesperson = {
+        Origin: origin,
+        Cookie: login.headers.get("set-cookie")!.split(";", 1)[0],
+        "X-CSRF-Token": salesSession.csrfToken,
+      };
+      await expectProtectedRedirect(await web("/sales", { headers }), "/sales/login",
+        ["My sales &amp; commission"], "Sales workspace requires a salesperson session");
+      await expectStatus(await web("/api/v1/cart", { headers: salesperson }), 403, "Sales credentials cannot shop");
+      await expectStatus(await web("/api/v1/admin/commissions", { headers: salesperson }), 403, "Team reports are merchant only");
+      assert.match(await (await web("/sales/profile", { headers: salesperson })).text(), /bridge\.sales/);
+      assert.match(await (await web("/sales?view=referral", { headers: salesperson })).text(), /Share my referral/);
       await expectStatus(await web("/api/v1/commissions", { headers }), 403, "Reject unrelated customer");
       const lookup = await web("/api/v1/commissions/referral?code=" + referralCode, { headers });
       assert.deepEqual(await lookup.json(), { displayName: "Bridge sales", code: referralCode });
@@ -569,7 +583,7 @@ async function verifyBridge() {
       assert.match(logText, /business\.operation\.replayed/, "Receipt replays are distinguishable from new calls");
       assert.match(logText, /invoice\.pdf\.prepared/, "Issued invoice rendering is observable without logging its contents");
       assert.doesNotMatch(logText, /\boutcome=/, "No outcome field is emitted");
-      for (const sensitive of [privateSentinel, token, secret.toString("base64url"), "+60000000002"]) {
+      for (const sensitive of [privateSentinel, token, invite.token, credentials.password, secret.toString("base64url"), "+60000000002"]) {
         assert.ok(!logText.includes(sensitive), "Operational files exclude private request data");
       }
       process.stdout.write(`Cross-service trace correlation, worker spans and private-data checks passed. Logs: ${join(logRoot, runId)}\n`);

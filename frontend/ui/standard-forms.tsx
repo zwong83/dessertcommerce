@@ -1,6 +1,7 @@
 "use client";
 
 import { useLoadingToast } from "@/ui/loading-toast";
+import { loginUrl } from "../session-recovery";
 
 import { Select } from "@/ui/select";
 import { DateInput } from "./date-input";
@@ -27,7 +28,7 @@ export function useStandardCommands(session: Session) {
   useLoadingToast(sending || refreshing, "Updating details…");
   const [retry, setRetry] = useState<Task>();
   const [notice, setNotice] = useState<{ message: string; problem?: StandardProblem; error?: boolean }>();
-  const login = session.role === "ADMIN" ? "/merchant/login" : "/login";
+  const login = loginUrl(session.role);
 
   async function execute(task: Task, replay: boolean) {
     if (inFlight.current) return;

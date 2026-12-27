@@ -123,7 +123,7 @@ def _report_months(windows: list[Window]) -> list[str]:
 
 def report(conn, actor, now, query: dict, *, admin: bool) -> dict:
     """Return live gross sales in sen, including delivery, grouped by local completion day."""
-    owner = require_role(actor, Role.ADMIN if admin else Role.CUSTOMER)
+    owner = require_role(actor, Role.ADMIN if admin else Role.SALESPERSON)
     today = now.astimezone(MYT).date()
     totals, points = periods(today, query)
     people = _people(conn, owner, admin)
