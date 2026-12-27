@@ -115,6 +115,8 @@ button.select-trigger[data-state="open"] {
 .select-option[data-state="checked"] {
   font-weight: 650;
 }
+.select-option-copy { display: grid; min-width: 0; gap: .2rem; }
+.select-option-description { color: var(--muted); font-size: .78rem; line-height: 1.5; font-weight: 400; }
 .select-option[data-disabled] {
   opacity: 0.45;
   cursor: not-allowed;

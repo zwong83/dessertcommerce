@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { Select } from "./select";
 import { money, monthName, monthSeries, teamAmount, type CommissionReport, type Metric } from "./commission-model";
 
 type ChartProps = { report: CommissionReport; admin: boolean; onMonth: (month: string) => void };
@@ -9,9 +10,9 @@ const axis = new Intl.NumberFormat("en-MY", { notation: "compact", maximumFracti
 function MetricSelect({ title, metric, change }: {
   title: string; metric: Metric; change: (metric: Metric) => void;
 }) {
-  return <select aria-label={title} value={metric} onChange={e => change(e.target.value as Metric)}>
+  return <Select className="cc-filter-select" aria-label={title} value={metric} onChange={e => change(e.target.value as Metric)}>
     {Object.entries(names).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-  </select>;
+  </Select>;
 }
 
 function Change({ points, current }: { points: ReturnType<typeof monthSeries>; current: boolean }) {

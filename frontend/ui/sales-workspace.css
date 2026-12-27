@@ -1,5 +1,5 @@
 .sg-workspace { --sg-berry: #b12851; gap: 1.1rem; }
-.sg-title select { max-width: min(20rem, 100%); }
+.sg-title .cc-filter-select { max-width: min(20rem, 100%); }
 .sg-title h1 { font-size: clamp(1.95rem, 4cqi, 2.9rem); }
 .sg-nav { display: flex; flex-wrap: wrap; gap: 0 clamp(1rem, 3cqi, 2.3rem); border-bottom: 1px solid var(--line); }
 .sg-nav button, .sg-periods button {
@@ -23,6 +23,9 @@
 .sg-workspace .sg-filters label { display: flex; align-items: center; gap: .75rem; flex: 0 1 auto; color: var(--muted); }
 .sg-workspace .sg-filters form label { display: grid; gap: .2rem; }
 .sg-filters .cc-row > label { margin-left: auto; }
+.sg-workspace .sg-filters label.sg-compare-field { display: grid; grid-template-columns: minmax(0, 1fr); gap: .4rem; width: 15.5rem; max-width: 100%; flex: 0 1 15.5rem; align-items: start; font-size: .82rem; font-weight: 650; }
+.sg-compare-field .select-trigger { min-height: 46px; font-weight: 600; }
+.sg-compare-field > span:first-child { color: var(--muted); }
 .sg-period-label { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; font-size: .88rem; }
 .sg-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .85rem; }
 .sg-metrics .cc-card { display: flex; flex-direction: column; gap: .45rem; padding: 1rem 1.15rem; }
@@ -52,6 +55,7 @@
   .sg-periods { flex: 1 1 100%; }
   .sg-periods button { flex: 1; }
   .sg-workspace .sg-filters .cc-row > label { margin-left: 0; justify-content: space-between; flex: 1; flex-wrap: wrap; }
+  .sg-workspace .sg-filters label.sg-compare-field { flex: 1 1 15.5rem; }
 }
 @container (max-width: 39rem) {
   .sg-periods { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }

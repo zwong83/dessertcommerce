@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { DateInput } from "./date-input";
 import { Icon } from "./icons";
+import { Select } from "./select";
 import { money } from "./commission-model";
 import { dateRange, growth, income, type Comparison, type GrowthBucket, type GrowthInterval,
   type GrowthPerson, type GrowthQuery, type GrowthReport } from "./sales-growth-model";
@@ -38,12 +39,13 @@ export function SalesFilters({ report, query, change }: {
           <button type="button" key={interval} aria-pressed={query.interval === interval}
             onClick={() => { if (query.interval !== interval) choose(interval); }}>{intervals[interval]}</button>)}
       </div>
-      <label><span>Compare with</span>
-        <select value={query.comparison} onChange={e => change({ ...query, comparison: e.target.value as Comparison })}>
-          <option value="previous">Previous period</option>
-          <option value="year">Previous year</option>
-          {adjacentLabels[query.interval] && <option value="adjacent">{adjacentLabels[query.interval]}</option>}
-        </select>
+      <label className="sg-compare-field"><span>Compare with</span>
+        <Select aria-label="Compare with" value={query.comparison} onChange={e => change({ ...query, comparison: e.target.value as Comparison })}>
+          <option value="previous" data-description="The same length of time immediately before this period.">Previous period</option>
+          <option value="year" data-description="The corresponding dates one year earlier.">Previous year</option>
+          {adjacentLabels[query.interval] && <option value="adjacent"
+            data-description={`Compare each ${query.interval} with the one before it.`}>{adjacentLabels[query.interval]}</option>}
+        </Select>
       </label>
     </div>
     {query.interval === "custom" && <form onSubmit={submit}>

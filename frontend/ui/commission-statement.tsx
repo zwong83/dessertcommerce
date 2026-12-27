@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Select } from "./select";
 import { localDate, money, monthName, percentage, type Person, type Statement } from "./commission-model";
 
 const statuses = { ESTIMATE: "Estimate", REVIEW: "Review", APPROVED: "Approved", PAID: "Paid" };
@@ -56,9 +57,9 @@ export function SalesBreakdown({ statement }: Person) {
   const columns = ["Reference", "Completed (MYT)", "Sales", "Delivery", "Eligible", "Status"];
   return <section className="cc-card">
     <div className="cc-row"><h2>Sales breakdown</h2>
-      <select aria-label="Filter sales" value={filter} onChange={e => setFilter(e.target.value)}>
+      <Select className="cc-filter-select" aria-label="Filter sales" value={filter} onChange={e => setFilter(e.target.value)}>
         <option value="ALL">All</option><option value="STANDARD">Normal orders</option><option value="CATERING">Catering</option>
-      </select>
+      </Select>
     </div>
     {rows.length ? <table className="cc-table">
       <thead><tr>{columns.map(name => <th scope="col" key={name}>{name}</th>)}</tr></thead>
