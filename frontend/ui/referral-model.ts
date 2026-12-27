@@ -1,5 +1,6 @@
 import type { components } from "../contracts/commissions-v1";
 import { uuid } from "./standard-model";
+import { sessionFetch } from "./session-fetch";
 
 export type Referral = components["schemas"]["Referral"];
 export type SavedReferral = {
@@ -18,7 +19,7 @@ export function referralCode(value: string) {
   return code.toUpperCase();
 }
 
-export async function lookupReferral(value: string, signal: AbortSignal, request = fetch): Promise<Referral> {
+export async function lookupReferral(value: string, signal: AbortSignal, request = sessionFetch): Promise<Referral> {
   const code = referralCode(value);
   const response = await request("/api/v1/commissions/referral?" + new URLSearchParams({ code }), {
     signal, cache: "no-store", credentials: "same-origin", redirect: "error",

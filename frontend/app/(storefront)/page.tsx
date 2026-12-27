@@ -1,7 +1,11 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { storefrontSession } from "@/server/http/page-session";
+import { recoveryUrl } from "@/session-recovery";
 import { Icon } from "@/ui/icons";
 
-export default function Storefront() {
+export default async function Storefront() {
+  if ((await storefrontSession()).ended) redirect(recoveryUrl(false));
   return (
     <main className="home-page">
       <section className="hero" aria-labelledby="welcome-title">

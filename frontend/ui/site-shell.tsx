@@ -68,7 +68,7 @@ export function SiteShell({ children, merchant = false, displayName, customerSig
             <Icon name="user" size={17} /><span>My account</span>
           </Link>}
         </div>}
-        {!merchant && customerSignedIn && <Link className="customer-display-name" href="/profile" aria-label="My account">
+        {!merchant && customerSignedIn && path !== "/login" && <Link className="customer-display-name" href="/profile" aria-label="My account">
           <Icon name="user" size={17} /><span>{displayName ? "Hi, " + displayName : "My account"}</span>
         </Link>}
         {!merchant && !customerSignedIn && path === "/" && <Link className="button button-quiet site-sign-in" href="/login">Sign in</Link>}

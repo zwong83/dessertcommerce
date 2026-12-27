@@ -1,10 +1,12 @@
 import type { ReactNode } from "react";
 import { Icon } from "./icons";
+import { SessionEndedNotice } from "./session-ended-notice";
 
 export function AuthPage({ merchant, title, description, asideContent, children }: {
   merchant?: boolean; title?: string; description?: string; asideContent?: ReactNode; children: ReactNode;
 }) {
   return <main className="auth-page">
+    <SessionEndedNotice merchant={merchant} />
     <div className="auth-aside">
       <span className="tile-icon"><Icon name={merchant ? "grid" : "cake"} size={24} /></span>
       <p className="eyebrow">Gather Dessert</p>

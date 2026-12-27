@@ -13,17 +13,17 @@ import { meetsPasswordRules, PasswordChecklist, usernamePattern } from "./custom
 import { ErrorMessage } from "./error-message";
 import { PasswordField } from "./password-field";
 import { bindReferral } from "./referral-model";
+import type { CustomerDestination } from "../session-recovery";
 
 type Intent = "login" | "signup";
 type Method = "phone" | "password";
-type Destination = "/shop" | "/events" | "/events/new" | "/profile" | "/sales" | "/sales/join";
 type Session = components["schemas"]["Session"];
 type Challenge = components["schemas"]["Challenge"] & { phone: string };
 type Registration = components["schemas"]["Registration"];
 const signupPasswordError = "Meet all five password requirements before continuing.";
 
 export function CustomerAccess({ destination, customerPhoneVerification }: {
-  destination: Destination;
+  destination: CustomerDestination;
   customerPhoneVerification: boolean;
 }) {
   const router = useRouter();

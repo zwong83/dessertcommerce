@@ -1,10 +1,13 @@
+import { sessionFetch } from "./session-fetch";
+
 export async function authRequest<T = unknown>(path: string, payload: object, options: {
   method?: "POST" | "PUT";
   csrfToken?: string;
 } = {}): Promise<T> {
   const headers = new Headers({ "Content-Type": "application/json" });
   if (options.csrfToken) headers.set("X-CSRF-Token", options.csrfToken);
-  const response = await fetch("/api/v1/" + path, {
+  const request = options.csrfToken ? sessionFetch : fetch;
+  const response = await request("/api/v1/" + path, {
     method: options.method ?? "POST", headers, body: JSON.stringify(payload),
   });
   if (!response.ok) {

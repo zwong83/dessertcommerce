@@ -5,6 +5,7 @@ import { useLoadingToast } from "@/ui/loading-toast";
 import { DateInput } from "@/ui/date-input";
 import { Select } from "@/ui/select";
 import { ErrorMessage } from "./error-message";
+import { sessionFetch } from "./session-fetch";
 import { productLabel } from "./product-label";
 import { ReferralField, useReferral } from "./referral-field";
 import { consumeReferral, recoveryValue, restoreSubmission } from "./referral-model";
@@ -28,7 +29,7 @@ async function api<T>(path: string, method: string, csrf: string, key?: string, 
   if (method !== "GET") headers.set("X-CSRF-Token", csrf);
   if (key) headers.set("Idempotency-Key", key);
   if (body) headers.set("Content-Type", "application/json");
-  const response = await fetch("/api/v1/" + path, { method, headers, body: body && JSON.stringify(body), cache: "no-store" });
+  const response = await sessionFetch("/api/v1/" + path, { method, headers, body: body && JSON.stringify(body), cache: "no-store" });
   if (!response.ok) {
     const issue = await response.json().catch(() => null) as { message?: string } | null;
     throw new Error(issue?.message ?? "The request could not be completed. Try again.");

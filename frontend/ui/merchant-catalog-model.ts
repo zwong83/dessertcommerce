@@ -1,4 +1,5 @@
 import type { components, operations } from "../contracts/standard-v1";
+import { sessionFetch } from "./session-fetch";
 
 export type Product = components["schemas"]["Product"];
 export type ProductStatus = Product["status"];
@@ -123,7 +124,7 @@ async function request<T>(url: string, init?: RequestInit, timeoutMs = 5_000): P
   const signal = init?.signal ? AbortSignal.any([init.signal, deadline]) : deadline;
   let response: Response;
   try {
-    response = await fetch(url, { ...init, signal, cache: "no-store" });
+    response = await sessionFetch(url, { ...init, signal, cache: "no-store" });
   } catch {
     const message = deadline.aborted ? "The catalogue request timed out." : "The connection was interrupted. Try again when you’re back online.";
     throw new CatalogueError(null, 0, message);
