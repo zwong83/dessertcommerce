@@ -23,8 +23,7 @@ export default async function CustomerShop({ searchParams }: { searchParams: Pro
 
   return (
     <main className="customer-shop-page">
-      <header className="page-heading"><div><p className="eyebrow">The menu</p><h1>Gather Dessert shop</h1><p>Choose your favourites, starting from one item. Select pickup or delivery at checkout.</p></div>
-        <Link className="button" href="/cart"><Icon name="bag" size={18} /> View cart</Link></header>
+      <header className="page-heading"><div><p className="eyebrow">The menu</p><h1>Gather Dessert shop</h1><p>Choose your favourites, starting from one item. Select pickup or delivery at checkout.</p></div></header>
       {category && <div className="actions"><span className="chip">Category: {category}</span><Link href="/shop">Clear category</Link></div>}
       {products.items.length === 0 && <div className="empty-state"><h2>No desserts to show</h2><p>{category ? "Try browsing the full menu." : "Check back for more desserts."}</p>{category && <Link href="/shop" className="button">View all desserts</Link>}</div>}
       <ul className="product-grid">

@@ -30,11 +30,12 @@
 .cart-item-variant, .cart-unit-price span { color: var(--muted); font-size: .85rem; font-weight: 400; }
 .cart-unit-price { font-weight: 750; font-variant-numeric: tabular-nums; }
 .cart-unavailable { color: var(--muted); font-size: .85rem; }
-.cart-item-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .75rem; margin-top: 1rem; }
+.cart-item-actions { display: flex; align-items: center; gap: .5rem; margin-top: 1rem; }
 .customer-cart-page .cart-quantity { display: inline-grid; grid-template-columns: repeat(3, 3rem); align-items: center; gap: 0; border: 1px solid var(--line); border-radius: .75rem; background: var(--paper); }
 .cart-quantity button { width: 3rem; padding: 0; border: 0; background: transparent; }
 .cart-quantity output { text-align: center; font-weight: 750; font-variant-numeric: tabular-nums; }
-.cart-remove { border-color: transparent; font-size: .9rem; }
+.cart-remove { flex: none; width: var(--order-control-size); padding: 0; border-color: transparent; }
+.cart-remove svg { color: #c52232; }
 .cart-line-total { display: grid; gap: .35rem; text-align: right; font-variant-numeric: tabular-nums; }
 .cart-line-total span { color: var(--muted); font-size: .8rem; }
 .cart-line-total strong { font-size: 1.2rem; }
@@ -62,11 +63,15 @@ html:has(.cart-summary-dock) { scroll-padding-bottom: 15rem; }
 
 @media (max-width: 680px) {
   .customer-cart-page .item-list > .cart-item { grid-template-columns: 5rem minmax(0, 1fr); gap: 1rem; align-items: start; }
-  .cart-item-actions { gap: .5rem; }
   .cart-line-total { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: center; padding-top: .8rem; border-top: 1px solid var(--line); }
   .cart-summary-inner { grid-template-columns: minmax(0, 1fr) auto; gap: .75rem; }
   .cart-summary-description { grid-column: 1 / -1; }
   .cart-summary-description h2 { font-size: 1.15rem; }
   .cart-summary-total strong { font-size: 1.4rem; }
   .cart-summary-inner > :is(.button, button) { max-width: 12rem; padding-inline: .8rem; font-size: .9rem; }
+}
+
+@media (max-width: 23rem) {
+  .cart-item-details { display: contents; }
+  .cart-item-actions { grid-column: 1 / -1; margin-top: 0; }
 }

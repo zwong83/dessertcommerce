@@ -6,6 +6,7 @@ import { command } from "../frontend/ui/commission-actions";
 import { CommissionCharts } from "../frontend/ui/commission-charts";
 import { money, monthSeries, parseRate, previewRates, type CommissionReport, type Person } from "../frontend/ui/commission-model";
 import { CommissionView } from "../frontend/ui/commission-report";
+import { CopyLink } from "../frontend/ui/commission-statement";
 import { SalesWorkspace } from "../frontend/ui/sales-workspace";
 
 test("COM-04/05 previews the effective months in sen through the next scheduled rate", () => {
@@ -113,7 +114,8 @@ test("the workspace keeps personnel and management controls out of personal sale
   assert.doesNotMatch(mine, /All salespeople|Sales team|Sales by salesperson|Save target|secret/);
   const referral = renderToStaticMarkup(createElement(SalesWorkspace, { ...base, admin: false, view: "referral" }));
   assert.match(referral, /Share my referral/);
-  assert.match(referral, /\/r\/MEI26/);
+  assert.match(referral, /Referral code.*MEI26.*aria-label="Copy code".*aria-label="Copy link"/);
+  assert.doesNotMatch(referral, /\/r\/MEI26|<textarea/);
   assert.doesNotMatch(referral, /Invite salesperson|secret/);
   const team = renderToStaticMarkup(createElement(SalesWorkspace, { ...base, admin: true }));
   assert.doesNotMatch(team, /My referral/);
@@ -123,12 +125,18 @@ test("the workspace keeps personnel and management controls out of personal sale
   assert.doesNotMatch(denied, /Other person|Sales growth|RM 90.00/);
 });
 
+test("private setup keeps the merchant invitation separate from referral sharing", () => {
+  const html = renderToStaticMarkup(createElement(CopyLink, { path: "/sales/join#token=test" }));
+  assert.match(html, /Private setup link.*\/sales\/join#token=test.*Copy link/);
+  assert.doesNotMatch(html, /Referral code|Copy code|Share link/);
+});
+
 test("COM-01/02/08/10 personal dashboard reconciles MYT sales and corrections without merchant controls", () => {
   const data = report();
   data.people[0].statement.paymentReference = "private-ref";
   const html = renderReport(data, false);
   for (const text of ["My commission", "Statement month", "RM 475.00", "−RM 10.00", "RM 465.00",
-    "8 Dec 2026", "O-1106", "Deposit only", "Filter sales", "Copy code", "Copy link", "/r/MEI26"]) {
+    "8 Dec 2026", "O-1106", "Deposit only", "Filter sales", "Copy code", "Copy link", "Referral code"]) {
     assert.ok(html.includes(text), text);
   }
   assert.doesNotMatch(html, /private-ref|review-secret|csrf-secret|Rate schedule|Approve statement|Team comparison|Record payment/);

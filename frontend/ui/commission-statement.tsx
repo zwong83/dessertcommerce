@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Icon } from "./icons";
 import { Select } from "./select";
 import { localDate, money, monthName, percentage, type Person, type Statement } from "./commission-model";
 
@@ -82,44 +83,77 @@ export function SalesBreakdown({ statement }: Person) {
 
 export function CopyLink({ path, code }: { path: string; code?: string }) {
   const [origin, setOrigin] = useState("");
-  const [message, setMessage] = useState("");
+  const [copied, setCopied] = useState<"Code" | "Link" | null>(null);
+  const [error, setError] = useState("");
   useEffect(() => setOrigin(window.location.origin), []);
+  useEffect(() => {
+    if (!copied) return;
+    const timeout = window.setTimeout(() => setCopied(null), 2000);
+    return () => window.clearTimeout(timeout);
+  }, [copied]);
   const link = origin + path;
-  async function copy(value: string, label: string) {
+  async function copy(value: string, label: "Code" | "Link") {
+    setError("");
+    setCopied(null);
     try {
       await navigator.clipboard.writeText(value);
-      setMessage(label + " copied.");
+      setCopied(label);
     } catch {
-      setMessage("Select and copy the " + label.toLowerCase() + " manually.");
+      setError(code && label === "Link"
+        ? "Couldn’t copy the link. Try again or give the customer your referral code."
+        : "Select and copy the " + label.toLowerCase() + " manually.");
     }
   }
   async function share() {
     if (!navigator.share) return copy(link, "Link");
+    setError("");
     try {
       await navigator.share({ url: link });
     } catch (error) {
-      if (!(error instanceof DOMException && error.name === "AbortError")) setMessage("Use Copy link to share manually.");
+      if (!(error instanceof DOMException && error.name === "AbortError")) setError("Copy the referral link to share it manually.");
     }
   }
-  return <div className="cc-copy">
-    <label>{code ? "Referral link" : "Private setup link"}
+  function copyButton(label: "Code" | "Link", value: string) {
+    const done = copied === label;
+    return <button className={label === "Code" ? "button-quiet" : "button-secondary"} type="button" disabled={label === "Link" && !origin}
+      aria-label={label === "Code" ? "Copy code" : "Copy link"} data-copied={done}
+      onClick={() => copy(value, label)}>
+      <Icon name={done ? "check" : "copy"} size={16} />
+      {done ? "Copied" : label === "Code" ? "Copy" : "Copy link"}
+    </button>;
+  }
+
+  if (!code) return <div className="cc-copy">
+    <label>Private setup link
       <input value={link} readOnly onFocus={event => event.target.select()} />
     </label>
     <div className="actions">
-      {code && <><strong>{code}</strong>
-        <button className="button-secondary" type="button" onClick={() => copy(code, "Code")}>Copy code</button>
-      </>}
       <button type="button" disabled={!origin} onClick={() => copy(link, "Link")}>Copy link</button>
-      {code && origin && typeof navigator.share === "function" &&
-        <button className="button-secondary" type="button" onClick={share}>Share link</button>}
     </div>
-    <p role="status">{message}</p>
+    <p role="status">{error || (copied && "Link copied.")}</p>
+  </div>;
+
+  return <div className="cc-referral">
+    <div className="cc-referral-row">
+      <div>
+        <span>Referral code</span>
+        <strong>{code}</strong>
+      </div>
+      {copyButton("Code", code)}
+    </div>
+    <div className="cc-referral-actions">
+      {copyButton("Link", link)}
+      {origin && typeof navigator.share === "function" &&
+        <button type="button" onClick={share}><Icon name="upload" size={18} /> Share link</button>}
+    </div>
+    <span className="visually-hidden" role="status">{copied && copied + " copied."}</span>
+    {error && <p role="alert">{error}</p>}
   </div>;
 }
 
 export function Referral({ code }: Person) {
   return <section className="cc-card"><h2>Share my referral</h2>
-    <p>Your customer can follow the link or enter the code.</p>
+    <p>Send customers your link or give them your code to enter at checkout.</p>
     <CopyLink code={code} path={"/r/" + encodeURIComponent(code)} />
   </section>;
 }

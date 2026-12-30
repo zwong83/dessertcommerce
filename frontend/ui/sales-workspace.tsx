@@ -42,7 +42,7 @@ export function SalesWorkspace({ initial, data, admin, csrfToken, pending, navig
         <Select className="cc-filter-select" aria-label="Salesperson" value={selected ? selected.id : ""} onChange={e => setPersonId(e.target.value)}>
           <option value="">All salespeople</option>
           {data.people.map(p => <option key={p.id} value={p.id}>{p.displayName} · {p.code}</option>)}
-        </Select> : <b>{me.displayName} · {me.code}</b>}
+        </Select> : <b>{me.displayName}{view !== "referral" && " · " + me.code}</b>}
     </div>
     <nav className="sg-nav" aria-label="Sales workspace">
       {(Object.keys(tabs) as SalesView[]).map(key => <button key={key} type="button" disabled={pending}
