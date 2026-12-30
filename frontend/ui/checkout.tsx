@@ -6,12 +6,13 @@ import { DateInput } from "@/ui/date-input";
 import { Select } from "@/ui/select";
 import { ErrorMessage } from "./error-message";
 import { sessionFetch } from "./session-fetch";
-import { productLabel } from "./product-label";
+import { CheckoutReview } from "./checkout-review";
+import { Icon } from "./icons";
 import { ReferralField, useReferral } from "./referral-field";
 import { consumeReferral, recoveryValue, restoreSubmission } from "./referral-model";
 
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { components, operations } from "../contracts/standard-v1";
 
 type Cart = components["schemas"]["Cart"];
@@ -20,8 +21,11 @@ type Order = components["schemas"]["Order"];
 type Outcome = components["schemas"]["CheckoutOutcome"];
 type ReviewInput = operations["reviewCheckout"]["requestBody"]["content"]["application/json"];
 type Mode = ReviewInput["fulfilment"];
-const currency = new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" });
-const myt = new Intl.DateTimeFormat("en-MY", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kuala_Lumpur" });
+
+function malaysiaInput(instant: number) {
+  return new Date(instant + 8 * 3600000).toISOString().slice(0, 16);
+}
+
 const activeReviewKey = "sweetcommerce.activeReview";
 
 async function api<T>(path: string, method: string, csrf: string, key?: string, body?: object): Promise<T> {
@@ -46,6 +50,25 @@ export function Checkout({ cart, csrfToken, accountId }: { cart: Cart; csrfToken
   const recoverId = restored?.key;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [handoff, setHandoff] = useState("");
+  const [expired, setExpired] = useState(false);
+  const expiresAt = pending?.review.expiresAt;
+  const progress = useRef<HTMLOListElement>(null);
+  const reviewing = Boolean(pending || recoverId);
+  const previous = useRef(reviewing);
+  useEffect(() => {
+    if (previous.current === reviewing) return;
+    previous.current = reviewing;
+    progress.current?.focus({ preventScroll: true });
+    progress.current?.scrollIntoView({ block: "start" });
+  }, [reviewing]);
+
+  useEffect(() => {
+    if (!expiresAt) return;
+    const timer = window.setTimeout(() => setExpired(true), Math.max(0, Date.parse(expiresAt) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [expiresAt]);
+
   useLoadingToast(busy, "Updating checkout…");
 
   useEffect(() => {
@@ -57,6 +80,7 @@ export function Checkout({ cart, csrfToken, accountId }: { cart: Cart; csrfToken
     try { sessionStorage.removeItem(activeReviewKey); }
     catch { /* A completed review is still final. */ }
     setRestored(undefined);
+    setExpired(false);
     setPending(undefined);
   }
 
@@ -67,7 +91,7 @@ export function Checkout({ cart, csrfToken, accountId }: { cart: Cart; csrfToken
     const data = new FormData(event.currentTarget);
     const text = (key: string) => String(data.get(key) ?? "").trim();
     try {
-      const time = new Date(text("handoff") + ":00+08:00");
+      const time = new Date(text("handoff") + "+08:00");
       if (!Number.isFinite(time.getTime())) throw new Error("Choose a valid handoff time in Malaysia time.");
       const input: ReviewInput = {
         ...referral.input(),
@@ -93,7 +117,7 @@ export function Checkout({ cart, csrfToken, accountId }: { cart: Cart; csrfToken
 
   async function finish(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!pending) return;
+    if (!pending || busy || !pending.review.eligible || expired) return;
     const method = new FormData(event.currentTarget).get("payment");
     if (method !== "CASH" && method !== "DUITNOW") return;
     setBusy(true);
@@ -115,7 +139,7 @@ export function Checkout({ cart, csrfToken, accountId }: { cart: Cart; csrfToken
     }
   }
 
-  async function resolve() {
+  async function resolve(time?: string) {
     const id = recoverId ?? pending?.review.reviewId;
     if (!id) return;
     setBusy(true);
@@ -127,6 +151,7 @@ export function Checkout({ cart, csrfToken, accountId }: { cart: Cart; csrfToken
         consumeReferral(accountId, restored?.code ?? pending?.input.referralCode);
         router.replace("/orders/" + outcome.orderId);
       } else {
+        if (time) setHandoff(malaysiaInput(Date.parse(time)));
         referral.reload();
       }
     } catch (failure) {
@@ -143,71 +168,60 @@ export function Checkout({ cart, csrfToken, accountId }: { cart: Cart; csrfToken
 
   return (
     <>
-      <ol className="checkout-steps" aria-label="Checkout progress">
-        <li aria-current={!data && !recoverId ? "step" : undefined}>1. Handoff details</li>
-        <li aria-current={data || recoverId ? "step" : undefined}>2. Review and submit</li>
+      <ol ref={progress} tabIndex={-1} className="checkout-steps" aria-label="Checkout progress" data-review={reviewing}>
+        <li aria-current={!reviewing ? "step" : undefined}>
+          {reviewing && data
+            ? <button type="button" disabled={busy} onClick={() => void resolve()}><span><Icon name="check" size={18} /></span>Order details</button>
+            : <div><span>1</span>Order details</div>}
+        </li>
+        <li aria-current={reviewing ? "step" : undefined}><div><span>2</span>Review &amp; submit</div></li>
       </ol>
       {recoverId && !data && (
-        <div>
-          <p>An earlier checkout review is still recorded. Check its outcome before starting a new review.</p>
+        <div className="surface checkout-panel">
+          <h2>Check your previous order</h2>
+          <p>Check whether your last order went through before starting another one.</p>
           <button disabled={busy} type="button" onClick={() => void resolve()}>Resolve earlier checkout</button>
         </div>
       )}
-      <form className="surface form-stack" onSubmit={review} hidden={Boolean(data || recoverId)}>
-        <label htmlFor="handoff">Requested handoff (Malaysia time)</label><DateInput id="handoff" name="handoff" type="datetime-local" required />
-        <label htmlFor="fulfilment">Handoff method</label>
-        <Select id="fulfilment" value={mode} onChange={(event) => setMode(event.target.value as Mode)}>
-          <option value="PICKUP">Self pickup</option>
-          <option value="MERCHANT_LALAMOVE">Merchant arranges Lalamove</option>
-          <option value="CUSTOMER_LALAMOVE">I arrange and pay Lalamove directly</option>
-        </Select>
-        <label htmlFor="contact-name">Contact name</label><input id="contact-name" name="name" required maxLength={120} />
-        <label htmlFor="contact-phone">Contact phone</label><input id="contact-phone" name="phone" type="tel" required maxLength={24} />
-        <label htmlFor="notice-email">Notification email (optional)</label><input id="notice-email" name="email" type="email" maxLength={254} />
-        {mode !== "PICKUP" && (
-          <>
-            <label htmlFor="address">Delivery address</label><input id="address" name="address" required maxLength={200} />
-            <label htmlFor="city">City</label><input id="city" name="city" required maxLength={100} />
-            <label htmlFor="postcode">Postcode</label><input id="postcode" name="postcode" required maxLength={20} />
-            <label htmlFor="region">State or region</label><input id="region" name="region" required maxLength={100} />
-            <label htmlFor="note">Delivery note (optional)</label><input id="note" name="note" maxLength={300} />
-          </>
-        )}
-        <ReferralField referral={referral} disabled={busy} />
-        <button disabled={busy || referral.checking} type="submit">{busy ? "Checking availability…" : "Review checkout"}</button>
-      </form>
-      {data && (
-        <section>
-          <h2>Review before submitting</h2>
-          <p>{data.contactName} · {data.phone}{data.notificationEmail && " · " + data.notificationEmail}</p>
-          <p>{data.pickupDisplay ?? (data.address && [data.address.line1, data.address.city, data.address.postcode, data.address.region].join(", "))}</p>
-          <p>{myt.format(new Date(data.requestedHandoffAt))} MYT</p>
-          <p>{pending.salesperson ? <>Referred by <strong>{pending.salesperson} · {pending.input.referralCode}</strong></> : "No referral"}</p>
-          <ul className="item-list">{data.items.map((item) => (
-            <li key={item.variantId}>{item.quantity} × {productLabel(item.product, item.variant, item.flavour)} · {currency.format(item.unitMinor / 100)} each</li>
-          ))}</ul>
-          <p>Subtotal {currency.format(data.subtotalMinor / 100)} · {data.feeMinor === null ? "Delivery fee awaiting merchant" : "Fee " + currency.format(data.feeMinor / 100)}</p>
-          {data.totalMinor !== null && <p><strong>Total {currency.format(data.totalMinor / 100)}</strong></p>}
-          <p>{data.instructions}</p>
-          <p>{data.termsText}</p>
-          {!data.eligible && <ErrorMessage>This selection cannot be committed. Review the items and available handoff times.</ErrorMessage>}
-          {data.lineIssues.length > 0 && <ul>{data.lineIssues.map((issue) => <li key={issue.variantId}>{issue.reason}</li>)}</ul>}
-          {data.alternatives.length > 0 && <ul>{data.alternatives.map((time) => <li key={time}>{myt.format(new Date(time))} MYT</li>)}</ul>}
-          {data.eligible && (
-            <form className="form-stack" onSubmit={finish}>
-              <label htmlFor="payment">Payment method</label>
-              <Select id="payment" name="payment" defaultValue={data.paymentMethods[0]} required>
-                {data.paymentMethods.map((method) => <option key={method} value={method}>{method === "CASH" ? "Cash at pickup" : "DuitNow"}</option>)}
-              </Select>
-              <label><input type="checkbox" required /> I agree to the reviewed terms.</label>
-              <button disabled={busy || !data.paymentMethods.length} type="submit">{busy ? "Submitting…" : "Submit order"}</button>
-            </form>
-          )}
-          <button className="button-secondary" disabled={busy} type="button" onClick={() => void resolve()}>
-            {error ? "Check outcome or change referral" : "Change details or referral"}
-          </button>
+      <form className="checkout-grid" onSubmit={review} hidden={reviewing}>
+        <section className="surface checkout-panel">
+          <h2><Icon name="calendar" /> Pickup or delivery</h2>
+          <div className="checkout-field">
+            <label htmlFor="fulfilment">How would you like to receive your order?</label>
+            <Select id="fulfilment" value={mode} onChange={(event) => setMode(event.target.value as Mode)}>
+              <option value="PICKUP">Self pickup</option>
+              <option value="MERCHANT_LALAMOVE">Merchant arranges Lalamove</option>
+              <option value="CUSTOMER_LALAMOVE">I arrange and pay Lalamove directly</option>
+            </Select>
+          </div>
+          <div className="checkout-field">
+            <label htmlFor="handoff">{mode === "PICKUP" ? "Pickup" : "Delivery handoff"} date and time (MYT)</label>
+            <DateInput id="handoff" name="handoff" type="datetime-local" required value={handoff}
+              onChange={event => setHandoff(event.target.value)} min={malaysiaInput(Date.now()).slice(0, 10) + "T00:00"} />
+            <small>We’ll check availability when you review your order.</small>
+          </div>
+          {mode !== "PICKUP" && <>
+            <label>Delivery address<input name="address" autoComplete="street-address" required maxLength={200} /></label>
+            <div className="checkout-location">
+              <label>City<input name="city" autoComplete="address-level2" required maxLength={100} /></label>
+              <label>Postcode<input name="postcode" autoComplete="postal-code" required maxLength={20} /></label>
+            </div>
+            <label>State or region<input name="region" autoComplete="address-level1" required maxLength={100} /></label>
+            <label>Delivery note (optional)<input name="note" maxLength={300} /></label>
+          </>}
         </section>
-      )}
+        <section className="surface checkout-panel">
+          <h2><Icon name="user" /> Contact details</h2>
+          <label>Contact name<input id="contact-name" name="name" autoComplete="name" required maxLength={120} /></label>
+          <label>Contact phone<input id="contact-phone" name="phone" autoComplete="tel" type="tel" required maxLength={24} /></label>
+          <label>Notification email (optional)<input id="notice-email" name="email" autoComplete="email" type="email" maxLength={254} /></label>
+          <ReferralField referral={referral} disabled={busy} />
+          <button disabled={busy || referral.checking} type="submit">{busy ? "Checking availability…" : "Review checkout"} <Icon name="arrow" size={18} /></button>
+        </section>
+      </form>
+      {pending && <CheckoutReview data={pending.review} busy={busy} expired={expired}
+        referral={pending.salesperson ? pending.salesperson + " · " + pending.input.referralCode : pending.input.referralCode}
+        onEdit={resolve} onSubmit={finish} />}
       {error && <ErrorMessage>{error}</ErrorMessage>}
     </>
   );

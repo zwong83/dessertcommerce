@@ -2,7 +2,9 @@
 
 import { useLoadingToast } from "@/ui/loading-toast";
 
-import { useEffect, useRef, useState } from "react";
+import { SetCartCount } from "./cart-count";
+import { cartQueue } from "./cart-quantity";
+import { useContext, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Icon } from "./icons";
 import { ErrorMessage } from "./error-message";
@@ -43,6 +45,7 @@ async function writeQuantity(variant: string, quantity: number, version: number,
 }
 
 export function AddToCart({ variant, csrfToken }: { variant: string; csrfToken: string }) {
+  const updateCount = useContext(SetCartCount);
   const [notice, setNotice] = useState<CartNotice | null>(null);
   const [busy, setBusy] = useState(false);
   useLoadingToast(busy, "Updating your cart…");
@@ -54,6 +57,7 @@ export function AddToCart({ variant, csrfToken }: { variant: string; csrfToken: 
       const cart = await getCart();
       const quantity = (cart.lines.find((line) => line.variantId === variant)?.quantity ?? 0) + 1;
       const result = await writeQuantity(variant, quantity, cart.version, csrfToken);
+      updateCount(result.cart.lines.length);
       setNotice({ message: result.conflict ? "Your cart changed. Try adding this item again." : "Added to your cart.", error: result.conflict });
     } catch (error) {
       setNotice({ message: error instanceof Error ? error.message : "Could not update your cart.", error: true });
@@ -68,26 +72,19 @@ export function AddToCart({ variant, csrfToken }: { variant: string; csrfToken: 
 export function CartControls({ initialCart, csrfToken }: { initialCart: Cart; csrfToken: string }) {
   const [cart, setCart] = useState(initialCart);
   const [notice, setNotice] = useState<CartNotice | null>(null);
-  const [busy, setBusy] = useState(false);
-  const mutationPending = useRef(false);
-  useLoadingToast(busy, "Updating your cart…");
-
-  async function setQuantity(variantId: string, quantity: number) {
-    if (mutationPending.current) return;
-    mutationPending.current = true;
-    setBusy(true);
-    setNotice(null);
-    try {
-      const result = await writeQuantity(variantId, quantity, cart.version, csrfToken);
-      setCart(result.cart);
-      setNotice({ message: result.conflict ? "Your cart changed on another device. Review the current quantities." : "Cart updated.", error: result.conflict });
-    } catch (error) {
-      setNotice({ message: error instanceof Error ? error.message : "Could not update your cart.", error: true });
-    } finally {
-      mutationPending.current = false;
-      setBusy(false);
-    }
-  }
+  const [saving, setSaving] = useState(false);
+  const updateCount = useContext(SetCartCount);
+  useEffect(() => updateCount(cart.lines.length), [cart.lines.length, updateCount]);
+  const [setQuantity] = useState(() => cartQueue(
+    initialCart,
+    (variant, quantity, version) => writeQuantity(variant, quantity, version, csrfToken),
+    getCart,
+    (current, pending, error) => {
+      setCart(current);
+      setSaving(pending);
+      setNotice(error ? { message: error, error: true } : null);
+    },
+  ));
 
   if (!cart.lines.length) return <div className="empty-state">
     <span className="tile-icon"><Icon name="bag" /></span><h2>Your cart is empty</h2>
@@ -98,22 +95,26 @@ export function CartControls({ initialCart, csrfToken }: { initialCart: Cart; cs
   return (
     <div className="cart-layout">
       <div className="cart-items">
-      <ul className="item-list" aria-label="Cart items" aria-busy={busy}>
+      <ul className="item-list" aria-label="Cart items">
         {cart.lines.map((line) => (
           <li className="cart-item" key={line.variantId}>
             <CartPhoto key={line.imageRef ?? line.variantId} imageRef={line.imageRef} name={line.product} />
             <div className="cart-item-details">
-              <h2>{line.product}</h2>
-              {distinctProductDetails(line.product, line.variant) && <p className="cart-item-variant">{line.variant}</p>}
-              <p className="cart-unit-price">{currency.format(line.unitMinor / 100)} <span>each</span></p>
-              {!line.available && <p className="cart-unavailable">This selection is no longer available.</p>}
+              <div>
+                <h2>{line.product}</h2>
+                {distinctProductDetails(line.product, line.variant) && <p className="cart-item-variant">{line.variant}</p>}
+                <p className="cart-unit-price">{currency.format(line.unitMinor / 100)} <span>each</span></p>
+                {!line.available && <p className="cart-unavailable">This selection is no longer available.</p>}
+              </div>
               <div className="cart-item-actions">
                 <div className="cart-quantity" role="group" aria-label={`Quantity for ${line.product}`}>
-                  <button className="button-quiet" type="button" aria-label={`Decrease quantity of ${line.product}`} disabled={busy || !line.available || line.quantity <= 1} onClick={() => void setQuantity(line.variantId, line.quantity - 1)}><Icon name="minus" size={18} /></button>
+                  <button className="button-quiet" type="button" aria-label={`Decrease quantity of ${line.product}`} disabled={!line.available || line.quantity <= 1} onClick={() => void setQuantity(line.variantId, line.quantity - 1)}><Icon name="minus" size={18} /></button>
                   <output aria-label={`Quantity of ${line.product}`}>{line.quantity}</output>
-                  <button className="button-quiet" type="button" aria-label={`Increase quantity of ${line.product}`} disabled={busy || !line.available || line.quantity >= 999} onClick={() => void setQuantity(line.variantId, line.quantity + 1)}><Icon name="plus" size={18} /></button>
+                  <button className="button-quiet" type="button" aria-label={`Increase quantity of ${line.product}`} disabled={!line.available || line.quantity >= 999} onClick={() => void setQuantity(line.variantId, line.quantity + 1)}><Icon name="plus" size={18} /></button>
                 </div>
-                <button className="button-quiet cart-remove" type="button" aria-label={`Remove ${line.product}`} disabled={busy} onClick={() => void setQuantity(line.variantId, 0)}><Icon name="trash" size={18} /> Remove</button>
+                <button className="button-quiet cart-remove" type="button" aria-label={`Remove ${line.product}`} onClick={() => void setQuantity(line.variantId, 0)}>
+                  <Icon name="trash" size={20} />
+                </button>
               </div>
             </div>
             <div className="cart-line-total"><span>Item total</span><strong>{currency.format(line.unitMinor * line.quantity / 100)}</strong></div>
@@ -122,7 +123,7 @@ export function CartControls({ initialCart, csrfToken }: { initialCart: Cart; cs
       </ul>
       <CartFeedback notice={notice} />
       </div>
-      <CartSummary cart={cart} busy={busy} />
+      <CartSummary cart={cart} saving={saving} failed={!!notice?.error} />
     </div>
   );
 }
@@ -134,7 +135,15 @@ function CartPhoto({ imageRef, name }: { imageRef?: string | null; name: string 
   </div>;
 }
 
-function CartSummary({ cart, busy }: { cart: Cart; busy: boolean }) {
+function CartSummary({ cart, saving, failed }: { cart: Cart; saving: boolean; failed: boolean }) {
+  const checkout = useRef<HTMLAnchorElement>(null);
+  const checkoutRequested = useRef(false);
+  useEffect(() => {
+    if (saving || !checkoutRequested.current) return;
+    checkoutRequested.current = false;
+    if (!failed) checkout.current?.click();
+  }, [saving, failed]);
+
   const dock = useRef<HTMLElement>(null);
   const [height, setHeight] = useState(240);
   useEffect(() => {
@@ -144,7 +153,7 @@ function CartSummary({ cart, busy }: { cart: Cart; busy: boolean }) {
     observer.observe(element);
     return () => observer.disconnect();
   }, []);
-  const itemCount = cart.lines.reduce((total, line) => total + line.quantity, 0);
+  const itemCount = cart.lines.length;
   const allAvailable = cart.lines.every(line => line.available);
   return <>
     <div className="cart-summary-space" style={{ height: height + 24 }} aria-hidden="true" />
@@ -152,7 +161,13 @@ function CartSummary({ cart, busy }: { cart: Cart; busy: boolean }) {
       <div className="cart-summary-inner">
         <div className="cart-summary-description"><h2>Order summary <span>{itemCount} {itemCount === 1 ? "item" : "items"}</span></h2><p>Any delivery fee will be confirmed separately.</p></div>
         <div className="cart-summary-total" aria-live="polite" aria-atomic="true"><span>Estimated subtotal</span><strong>{currency.format(cart.referenceSubtotalMinor / 100)}</strong></div>
-        {allAvailable && !busy ? <Link className="button" href="/checkout">Review checkout <Icon name="arrow" size={18} /></Link> : <button type="button" disabled>{busy ? "Updating cart…" : "Remove unavailable items"}</button>}
+        {allAvailable ? <Link ref={checkout} className="button" href="/checkout" prefetch={false}
+          onNavigate={event => {
+            if (!saving) return;
+            event.preventDefault();
+            checkoutRequested.current = true;
+          }}>Review checkout <Icon name="arrow" size={18} /></Link>
+          : <button type="button" disabled>Remove unavailable items</button>}
       </div>
     </aside>
   </>;

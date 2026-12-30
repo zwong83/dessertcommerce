@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { CartCount, CartCountProvider } from "./cart-count";
+import { useContext, type ReactNode } from "react";
 import { invoicesEnabled } from "../features";
 import { pageRole } from "../session-recovery";
 import { Icon, type IconName } from "./icons";
@@ -42,10 +43,15 @@ function currentSection(path: string, href: string) {
 }
 
 function Navigation({ items, path, label }: { items: NavItem[]; path: string; label: string }) {
+  const count = useContext(CartCount);
   return <nav aria-label={label} className="shell-nav">
     {items.map(item => <Link key={item.href} href={item.href} prefetch={false}
       aria-current={path === item.href ? "page" : undefined} data-active={currentSection(path, item.href) || undefined}>
-      <Icon name={item.icon} size={17} /><span>{item.label}</span>
+      {item.href === "/cart" ? <span className="cart-nav-icon">
+        <Icon name="bag" size={17} />
+        {count > 0 && <span className="cart-nav-count" aria-hidden="true">{count}</span>}
+      </span> : <Icon name={item.icon} size={17} />}
+      <span>{item.label}{item.href === "/cart" && count > 0 && <span className="visually-hidden"> ({count} {count === 1 ? "item" : "items"})</span>}</span>
     </Link>)}
   </nav>;
 }
@@ -64,7 +70,7 @@ export function SiteShell({ children, merchant = false, displayName, customerSig
   const storefront = !merchant && !sales;
   const home = workspace ? "/merchant" : sales && !salesAuth ? "/sales" : "/";
   const portal = merchant ? "Merchant portal" : sales ? "Sales portal" : null;
-  return <div className={workspace ? "site-shell workspace-shell" : "site-shell"}>
+  const shell = <div className={workspace ? "site-shell workspace-shell" : "site-shell"}>
     <a href="#page-content" className="skip-link">Skip to content</a>
     <header className="site-header">
       <div className={sales ? "site-header-inner sales-portal" : "site-header-inner"}>
@@ -103,4 +109,5 @@ export function SiteShell({ children, merchant = false, displayName, customerSig
       </nav> : <Link href="/">Customer storefront</Link>}
     </footer>
   </div>;
+  return storefront && customerSignedIn ? <CartCountProvider>{shell}</CartCountProvider> : shell;
 }
