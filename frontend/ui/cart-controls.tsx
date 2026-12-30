@@ -1,8 +1,6 @@
 "use client";
 
-import { useLoadingToast } from "@/ui/loading-toast";
-
-import { SetCartCount } from "./cart-count";
+import { SetCartCount, ShopCartQueue } from "./cart-count";
 import { cartQueue } from "./cart-quantity";
 import { useContext, useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -13,30 +11,40 @@ import { distinctProductDetails } from "./product-label";
 import type { components } from "../contracts/standard-v1";
 
 type Cart = components["schemas"]["Cart"];
-type CartNotice = { message: string; error?: boolean };
+const maxQuantity = 999;
 const currency = new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" });
 
-function CartFeedback({ notice }: { notice: CartNotice | null }) {
-  if (!notice) return null;
-  return notice.error ? <ErrorMessage>{notice.message}</ErrorMessage> : <span role="status">{notice.message}</span>;
+function QuantityControl({ name, quantity, disabled, onChange }: {
+  name: string;
+  quantity: number;
+  disabled: boolean;
+  onChange: (quantity: number) => void;
+}) {
+  return <div className="cart-quantity" role="group" aria-label={`Quantity for ${name}`}>
+    <button className="button-quiet" type="button" aria-label={`Decrease quantity of ${name}`}
+      disabled={disabled || quantity <= 1} onClick={() => onChange(quantity - 1)}><Icon name="minus" size={18} /></button>
+    <output aria-label={`Quantity of ${name}`}>{quantity}</output>
+    <button className="button-quiet" type="button" aria-label={`Increase quantity of ${name}`}
+      disabled={disabled || quantity >= maxQuantity} onClick={() => onChange(quantity + 1)}><Icon name="plus" size={18} /></button>
+  </div>;
 }
 
-async function getCart(): Promise<Cart> {
-  const response = await sessionFetch("/api/v1/cart", { cache: "no-store" });
+async function getCart(signal?: AbortSignal): Promise<Cart> {
+  const response = await sessionFetch("/api/v1/cart", { cache: "no-store", signal });
   if (!response.ok) throw new Error("Could not load your cart. Sign in again if your session expired.");
   return response.json() as Promise<Cart>;
 }
 
-async function writeQuantity(variant: string, quantity: number, version: number, csrfToken: string) {
+async function writeQuantity(variant: string, quantity: number, version: number, csrfToken: string, signal?: AbortSignal) {
   const response = await sessionFetch("/api/v1/cart/items/" + variant, {
-    method: "PUT",
+    method: "PUT", signal,
     headers: {
       "Content-Type": "application/json", "X-CSRF-Token": csrfToken,
       "If-Match": '"' + version + '"', "Idempotency-Key": crypto.randomUUID(),
     },
     body: JSON.stringify({ quantity }),
   });
-  if (response.status === 409) return { cart: await getCart(), conflict: true };
+  if (response.status === 409) return { cart: await getCart(signal), conflict: true };
   if (!response.ok) {
     const problem = await response.json().catch(() => null) as { message?: string } | null;
     throw new Error(problem?.message ?? "Could not update your cart.");
@@ -44,52 +52,79 @@ async function writeQuantity(variant: string, quantity: number, version: number,
   return { cart: await response.json() as Cart, conflict: false };
 }
 
-export function AddToCart({ variant, csrfToken }: { variant: string; csrfToken: string }) {
+export function AddToCart({ variant, name, unitMinor, csrfToken }: {
+  variant: string;
+  name: string;
+  unitMinor: number;
+  csrfToken: string;
+}) {
   const updateCount = useContext(SetCartCount);
-  const [notice, setNotice] = useState<CartNotice | null>(null);
+  const queue = useContext(ShopCartQueue);
+  const [quantity, setQuantity] = useState(1);
+  const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  useLoadingToast(busy, "Updating your cart…");
+
+  async function save(signal?: AbortSignal) {
+    const cart = await getCart(signal);
+    if (signal?.aborted) return;
+    const existing = cart.lines.find(line => line.variantId === variant)?.quantity ?? 0;
+    if (existing + quantity > maxQuantity) {
+      throw new Error(`You already have ${existing} in your cart. The limit is ${maxQuantity} per item.`);
+    }
+    const result = await writeQuantity(variant, existing + quantity, cart.version, csrfToken, signal);
+    if (signal?.aborted) return;
+    updateCount(result.cart.lines.length);
+    if (result.conflict) throw new Error("Your cart changed. Try adding this item again.");
+  }
 
   async function add() {
+    if (busy) return;
     setBusy(true);
-    setNotice(null);
+    setError("");
     try {
-      const cart = await getCart();
-      const quantity = (cart.lines.find((line) => line.variantId === variant)?.quantity ?? 0) + 1;
-      const result = await writeQuantity(variant, quantity, cart.version, csrfToken);
-      updateCount(result.cart.lines.length);
-      setNotice({ message: result.conflict ? "Your cart changed. Try adding this item again." : "Added to your cart.", error: result.conflict });
-    } catch (error) {
-      setNotice({ message: error instanceof Error ? error.message : "Could not update your cart.", error: true });
+      await (queue ? queue.run(save) : save());
+      setQuantity(1);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : "Could not update your cart.");
     } finally {
       setBusy(false);
     }
   }
 
-  return <div className="variant-actions"><button type="button" disabled={busy} onClick={add}><Icon name="bag" size={16} /> {busy ? "Adding…" : "Add to cart"}</button><CartFeedback notice={notice} /></div>;
+  return <div className="variant-actions">
+    <div className="shop-offering-price">
+      <div className="buy-field"><span>Unit price</span><span className="price">{currency.format(unitMinor / 100)}</span></div>
+      <div className="buy-field"><span>Quantity</span><QuantityControl name={name} quantity={quantity} disabled={busy} onChange={setQuantity} /></div>
+    </div>
+    <button type="button" disabled={busy} aria-busy={busy} onClick={add}>
+      <Icon name="bag" size={16} /> Add to cart{quantity > 1 && " · " + currency.format(unitMinor * quantity / 100)}
+    </button>
+    {error && <ErrorMessage>{error}</ErrorMessage>}
+  </div>;
 }
 
 export function CartControls({ initialCart, csrfToken }: { initialCart: Cart; csrfToken: string }) {
   const [cart, setCart] = useState(initialCart);
-  const [notice, setNotice] = useState<CartNotice | null>(null);
+  const [notice, setNotice] = useState("");
   const [saving, setSaving] = useState(false);
   const updateCount = useContext(SetCartCount);
+  const queue = useContext(ShopCartQueue);
   useEffect(() => updateCount(cart.lines.length), [cart.lines.length, updateCount]);
   const [setQuantity] = useState(() => cartQueue(
     initialCart,
-    (variant, quantity, version) => writeQuantity(variant, quantity, version, csrfToken),
+    (variant, quantity, version, signal) => writeQuantity(variant, quantity, version, csrfToken, signal),
     getCart,
     (current, pending, error) => {
       setCart(current);
       setSaving(pending);
-      setNotice(error ? { message: error, error: true } : null);
+      setNotice(error ?? "");
     },
   ));
 
   if (!cart.lines.length) return <div className="empty-state">
     <span className="tile-icon"><Icon name="bag" /></span><h2>Your cart is empty</h2>
     <p>Find something sweet in the dessert menu.</p><Link className="button" href="/shop">Browse desserts</Link>
-    <CartFeedback notice={notice} />
+    {notice && <ErrorMessage>{notice}</ErrorMessage>}
   </div>;
 
   return (
@@ -103,16 +138,13 @@ export function CartControls({ initialCart, csrfToken }: { initialCart: Cart; cs
               <div>
                 <h2>{line.product}</h2>
                 {distinctProductDetails(line.product, line.variant) && <p className="cart-item-variant">{line.variant}</p>}
-                <p className="cart-unit-price">{currency.format(line.unitMinor / 100)} <span>each</span></p>
+                <p className="cart-unit-price"><span>Unit price</span> {currency.format(line.unitMinor / 100)}</p>
                 {!line.available && <p className="cart-unavailable">This selection is no longer available.</p>}
               </div>
               <div className="cart-item-actions">
-                <div className="cart-quantity" role="group" aria-label={`Quantity for ${line.product}`}>
-                  <button className="button-quiet" type="button" aria-label={`Decrease quantity of ${line.product}`} disabled={!line.available || line.quantity <= 1} onClick={() => void setQuantity(line.variantId, line.quantity - 1)}><Icon name="minus" size={18} /></button>
-                  <output aria-label={`Quantity of ${line.product}`}>{line.quantity}</output>
-                  <button className="button-quiet" type="button" aria-label={`Increase quantity of ${line.product}`} disabled={!line.available || line.quantity >= 999} onClick={() => void setQuantity(line.variantId, line.quantity + 1)}><Icon name="plus" size={18} /></button>
-                </div>
-                <button className="button-quiet cart-remove" type="button" aria-label={`Remove ${line.product}`} onClick={() => void setQuantity(line.variantId, 0)}>
+                <div className="buy-field"><span>Quantity</span><QuantityControl name={line.product} quantity={line.quantity} disabled={!line.available}
+                  onChange={quantity => void setQuantity(line.variantId, quantity, queue?.signal)} /></div>
+                <button className="button-quiet cart-remove" type="button" aria-label={`Remove ${line.product}`} onClick={() => void setQuantity(line.variantId, 0, queue?.signal)}>
                   <Icon name="trash" size={20} />
                 </button>
               </div>
@@ -121,9 +153,9 @@ export function CartControls({ initialCart, csrfToken }: { initialCart: Cart; cs
           </li>
         ))}
       </ul>
-      <CartFeedback notice={notice} />
+      {notice && <ErrorMessage>{notice}</ErrorMessage>}
       </div>
-      <CartSummary cart={cart} saving={saving} failed={!!notice?.error} />
+      <CartSummary cart={cart} saving={saving} failed={!!notice} />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordFacts } from "./record-facts";
 import { LoadingToast } from "@/ui/loading-toast";
 
 import Link from "next/link";
@@ -205,10 +206,16 @@ function EditProduct({ product: initialProduct, session }: { product: Product; s
           {checkError && <CatalogueProblem error={checkError} />}
           {latest && (
             <div>
-              <p>{latest.name} · {latest.category ?? "Uncategorized"} · {statusNames[latest.status]} · Version {latest.version}</p>
+              <RecordFacts items={[
+                ["Product name", latest.name], ["Category", latest.category ?? "Uncategorized"],
+                ["Publication status", statusNames[latest.status]], ["Version", latest.version],
+              ]} />
               <details>
                 <summary>Review latest details and saved gallery</summary>
-                <p>{latest.unitMinor === null ? "Price not set" : `RM ${(latest.unitMinor / 100).toFixed(2)}`} · {latest.cateringEnabled ? `Catering minimum: ${latest.cateringMinQuantity}` : "Not included in catering"}</p>
+                <RecordFacts items={[
+                  ["Unit price", latest.unitMinor === null ? "Not set" : `RM ${(latest.unitMinor / 100).toFixed(2)}`],
+                  ["Catering minimum", latest.cateringEnabled ? latest.cateringMinQuantity : "Not included in catering"],
+                ]} />
                 {latest.description && <p>{latest.description}</p>}
                 <SavedGallery productId={saved.id} ids={latest.imageRefs} />
               </details>

@@ -1,9 +1,10 @@
 "use client";
 
+import { RecordFacts, RecordStatus } from "./record-facts";
 import { Select } from "@/ui/select";
 import Link from "next/link";
 import { useState } from "react";
-import { Time } from "./order-details";
+import { PaymentAmounts, Time } from "./order-details";
 import { Confirm, SelectField } from "./standard-forms";
 import { formText, label, money, type Session } from "./standard-model";
 import { ExtraInvoiceLines, QuoteDetails } from "./event-details";
@@ -70,11 +71,12 @@ function EquipmentLedger({ event }: { event: MerchantEvent }) {
     <h2>Recorded equipment</h2>
     <ul className="item-list">{event.equipmentLedger.map(item => <li key={item.equipmentId}>
       <h3>{names.get(item.equipmentId) ?? "Equipment item"}</h3>
-      <p>Taken {item.taken} · Recorded <Time at={item.takenAt} /></p>
-      {item.checkedAt ? <>
-        <p>Returned {item.returned} · Damaged {item.damaged} · Lost {item.lost}</p>
-        <p>Inspected <Time at={item.checkedAt} /></p>
-      </> : <p>Inspection pending.</p>}
+      <RecordFacts items={[
+        ["Taken", item.taken], ["Recorded", <Time at={item.takenAt} />],
+        ["Inspection", item.checkedAt ? <Time at={item.checkedAt} /> : "Pending"],
+        ["Returned", item.checkedAt && item.returned], ["Damaged", item.checkedAt && item.damaged],
+        ["Lost", item.checkedAt && item.lost],
+      ]} />
     </li>)}</ul>
   </section>;
 }
@@ -139,9 +141,9 @@ function MerchantEventCharges({ event }: { event: MerchantEvent }) {
       const invoice = event.extraInvoices.find(item => item.chargeId === charge.id);
       return <li key={charge.id}>
         <h3><Link href={eventChargePath(charge.id, event.id)} prefetch={false}>Review {name.toLowerCase()}</Link></h3>
-        <p>{label(charge.state)} · Expected {money(charge.expectedMinor)} · Verified {money(charge.paidMinor)} · Refunded {money(charge.refundedMinor)}</p>
+        <RecordStatus title="Payment status">{label(charge.state)}</RecordStatus>
+        <PaymentAmounts charge={charge} />
         {charge.reviewStatus && <p>Proof {label(charge.reviewStatus).toLowerCase()}</p>}
-        {charge.requiredRefundMinor > 0 && <p>Required refund remaining {money(charge.requiredRefundMinor)}</p>}
         {charge.dueAt && charge.category !== "EVENT_BALANCE" && <p>Proof deadline <Time at={charge.dueAt} /></p>}
         {invoice && <ExtraInvoiceLines invoice={invoice} />}
       </li>;
@@ -166,9 +168,13 @@ export function MerchantEventControls({ event, session, termsVersion }: { event:
     {event.quote && <QuoteDetails quote={event.quote} />}
     {event.merchantPlan && <section>
       <h2>Saved resource assessment</h2>
-      <p>Window <Time at={event.merchantPlan.resourceWindow.startAt} /> to <Time at={event.merchantPlan.resourceWindow.endAt} /></p>
-      <p>Planned staff {event.merchantPlan.staffCount}</p>
-      <p style={{ whiteSpace: "pre-wrap" }}>{event.merchantPlan.assessmentNotes}</p>
+      <RecordFacts items={[
+        ["Window starts", <Time at={event.merchantPlan.resourceWindow.startAt} />],
+        ["Window ends", <Time at={event.merchantPlan.resourceWindow.endAt} />],
+        ["Planned staff", event.merchantPlan.staffCount],
+      ]} />
+      <h3>Assessment notes</h3>
+      <p className="event-preserve-text">{event.merchantPlan.assessmentNotes}</p>
     </section>}
     <MerchantEventCharges event={event} />
     {(can("ISSUE_QUOTE") || can("PROPOSE_ALTERNATE_DATE") || canReplace) && <EventCapacity event={event} />}
@@ -218,7 +224,7 @@ export function MerchantEventControls({ event, session, termsVersion }: { event:
     <section>
       <h2>Recent activity</h2>
       {event.recentHistory.length ? <ul className="item-list">{event.recentHistory.map((entry, index) => <li key={index}>
-        {label(entry.action)} · <Time at={entry.at} />{entry.safeReason && <> · {label(entry.safeReason)}</>}
+        <RecordFacts items={[["Action", label(entry.action)], ["Time", <Time at={entry.at} />], ["Reason", entry.safeReason && label(entry.safeReason)]]} />
       </li>)}</ul> : <p>There is no recorded activity yet.</p>}
     </section>
   </>;

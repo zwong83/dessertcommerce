@@ -1,5 +1,7 @@
 "use client";
 
+import { StageProgress } from "./stage-progress";
+
 import { useLoadingToast } from "@/ui/loading-toast";
 
 import { DateInput } from "@/ui/date-input";
@@ -12,7 +14,7 @@ import { ReferralField, useReferral } from "./referral-field";
 import { consumeReferral, recoveryValue, restoreSubmission } from "./referral-model";
 
 import { useRouter } from "next/navigation";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import type { components, operations } from "../contracts/standard-v1";
 
 type Cart = components["schemas"]["Cart"];
@@ -53,16 +55,7 @@ export function Checkout({ cart, csrfToken, accountId }: { cart: Cart; csrfToken
   const [handoff, setHandoff] = useState("");
   const [expired, setExpired] = useState(false);
   const expiresAt = pending?.review.expiresAt;
-  const progress = useRef<HTMLOListElement>(null);
   const reviewing = Boolean(pending || recoverId);
-  const previous = useRef(reviewing);
-  useEffect(() => {
-    if (previous.current === reviewing) return;
-    previous.current = reviewing;
-    progress.current?.focus({ preventScroll: true });
-    progress.current?.scrollIntoView({ block: "start" });
-  }, [reviewing]);
-
   useEffect(() => {
     if (!expiresAt) return;
     const timer = window.setTimeout(() => setExpired(true), Math.max(0, Date.parse(expiresAt) - Date.now()));
@@ -168,14 +161,8 @@ export function Checkout({ cart, csrfToken, accountId }: { cart: Cart; csrfToken
 
   return (
     <>
-      <ol ref={progress} tabIndex={-1} className="checkout-steps" aria-label="Checkout progress" data-review={reviewing}>
-        <li aria-current={!reviewing ? "step" : undefined}>
-          {reviewing && data
-            ? <button type="button" disabled={busy} onClick={() => void resolve()}><span><Icon name="check" size={18} /></span>Order details</button>
-            : <div><span>1</span>Order details</div>}
-        </li>
-        <li aria-current={reviewing ? "step" : undefined}><div><span>2</span>Review &amp; submit</div></li>
-      </ol>
+      <StageProgress label="Checkout progress" steps={["Order details", "Review & submit"]} current={reviewing ? 2 : 1}
+        locked={busy} onBack={data ? () => void resolve() : undefined} />
       {recoverId && !data && (
         <div className="surface checkout-panel">
           <h2>Check your previous order</h2>

@@ -1,5 +1,8 @@
 "use client";
 
+import { formatCapacityDate } from "./capacity-month";
+import { useEventDeadline } from "./event-forms";
+import { RecordFacts } from "./record-facts";
 import { useLoadingToast } from "@/ui/loading-toast";
 
 import { Select } from "@/ui/select";
@@ -8,7 +11,7 @@ import { OperatingPolicy, DessertTableWindows } from "./capacity-support";
 import { ErrorMessage } from "./error-message";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Time } from "./order-details";
 import { readStandard } from "./standard-api";
 import { CommandFeedback, CommandForm, Confirm, Field, useStandardCommands, type StandardCommands } from "./standard-forms";
@@ -47,7 +50,7 @@ function CapacityEditor({ date, saved, initialProducts, commands }: { date: stri
           items: [...new Map([...previous.impact.items, ...result.items].map(item => [item.orderId, item])).values()],
         } : result,
       }));
-      return result.canSave ? "Capacity impact is ready to review." : "These limits are below occupied or used units. Adjust them and preview again.";
+      return result.canSave ? "Capacity impact is ready to review." : "Adjust the limits and preview again.";
     }, false);
   }
 
@@ -66,13 +69,21 @@ function CapacityEditor({ date, saved, initialProducts, commands }: { date: stri
   }
 
   const impact = preview?.impact;
-  const currentPreview = impact && impact.expectedVersion === (saved?.version ?? 0) && !commands.notice?.problem?.stale;
+  const previewPanel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (impact) {
+      previewPanel.current?.focus({ preventScroll: true });
+      previewPanel.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [impact]);
+  const expired = useEventDeadline(impact?.expiresAt ?? null);
+  const currentPreview = impact && !expired && impact.expectedVersion === (saved?.version ?? 0) && !commands.notice?.problem?.stale;
 
   return (
     <section className="surface capacity-editor" aria-label="Daily production capacity">
       <header className="capacity-editor-heading">
         <div><p className="eyebrow"><Icon name="calendar" size={16} /> Daily capacity · MYT</p>
-          <h2><time dateTime={date}>{new Intl.DateTimeFormat("en-MY", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }).format(new Date(date + "T12:00:00Z"))}</time></h2>
+          <h2><time dateTime={date}>{formatCapacityDate(date)}</time></h2>
           <p>Set how much your kitchen can take on for this date.</p></div>
         <span className="capacity-status">{saved ? saved.closed ? "Closed" : "Open" : "Not configured"}</span>
       </header>
@@ -141,27 +152,65 @@ function CapacityEditor({ date, saved, initialProducts, commands }: { date: stri
         {products.nextCursor && <p><button type="button" disabled={loadingProducts} onClick={() => void loadMoreProducts()}>{loadingProducts ? "Loading products…" : "Load more product choices"}</button></p>}
       </CommandForm>
       {preview && impact && (
-        <section className="capacity-impact" aria-label="Capacity impact preview">
-          <h3>Capacity impact preview</h3>
-          <p>{impact.occupiedUnits} occupied units, {impact.usedUnits} used units · {impact.affectedCount} affected orders.</p>
-          <p>Preview expires <Time at={impact.expiresAt} />. Existing commitments keep their promised handoff.</p>
-          {!currentPreview && <p role="status">Preview the impact again before saving.</p>}
-          {!impact.canSave && <ErrorMessage>The proposed limits cannot cover occupied or used units.</ErrorMessage>}
-          <ul className="item-list">{impact.items.map(item => <li key={item.orderId}>
-            <Link href={"/merchant/orders/" + item.orderId} prefetch={false}>Order {item.orderNumber}</Link> · {orderStatuses[item.status]} · {item.units} units
-            <p>{item.kind === "EXISTING_COMMITMENT" ? "Existing commitment" : "Pending request requires a new capacity check"}
-              {item.promisedHandoffAt && <> · <Time at={item.promisedHandoffAt} /></>}</p>
-          </li>)}</ul>
+        <section ref={previewPanel} tabIndex={-1} className="capacity-impact" aria-label="Capacity impact preview">
+          <header className="impact-heading">
+            <div><h3>Capacity impact preview</h3><time dateTime={date}>{formatCapacityDate(date)}</time></div>
+            <span className="impact-state" role="status" data-ready={Boolean(currentPreview && impact.canSave)}>
+              <Icon name={currentPreview && impact.canSave ? "check" : "warning"} size={17} />
+              {!currentPreview ? expired ? "Preview expired" : "Preview out of date" : impact.canSave ? "Ready to save" : "Limits too low"}
+            </span>
+          </header>
+          <div className="impact-comparison">
+            <div><strong>Current settings</strong>
+              <RecordFacts layout="rows" items={[
+                ["Availability", !saved ? "Not configured" : saved.closed ? "Closed" : "Open"],
+                ["Daily limit", saved ? saved.maxUnits + " units" : "Not set"],
+                ["Product limits", saved?.productLimits.length ?? 0],
+              ]} />
+            </div>
+            <Icon name="arrow" />
+            <div><strong>Proposed settings</strong>
+              <RecordFacts layout="rows" items={[
+                ["Availability", preview.edit.closed ? "Closed" : "Open"],
+                ["Daily limit", preview.edit.dayLimit + " units"],
+                ["Product limits", preview.edit.productLimits.length],
+              ]} />
+            </div>
+          </div>
+          {preview.edit.productLimits.length > 0 && <div className="impact-products">
+            <h4>Proposed product limits</h4>
+            <ul>{preview.edit.productLimits.map(limit => <li key={limit.productId}>
+              <span>{products.items.find(product => product.id === limit.productId)?.name ?? limit.productId}</span>
+              <strong>{limit.limit} units</strong>
+            </li>)}</ul>
+          </div>}
+          <dl className="capacity-snapshot">
+            <div><dt>Occupied units</dt><dd>{impact.occupiedUnits}</dd></div>
+            <div><dt>Already used</dt><dd>{impact.usedUnits}<span> of {impact.occupiedUnits} units</span></dd></div>
+            <div><dt>Affected orders</dt><dd>{impact.affectedCount}</dd></div>
+          </dl>
+          {!currentPreview ? <p className="impact-warning">Preview the impact again before saving.</p>
+            : !impact.canSave ? <p className="impact-warning" role="alert">Increase the daily or product limits to cover the units already reserved or used, then preview again.</p>
+            : <p>{impact.affectedCount === 0 ? "No orders are affected by this change." : "Existing orders keep their promised handoff. Pending requests will be checked against the new limits."}</p>}
+          {impact.items.length > 0 && <ul className="item-list">{impact.items.map(item => <li key={item.orderId}>
+            <Link href={"/merchant/orders/" + item.orderId} prefetch={false}>Order {item.orderNumber}</Link>
+            <RecordFacts items={[
+              ["Order status", orderStatuses[item.status]], ["Units", item.units],
+              ["Promised handoff", item.promisedHandoffAt && <Time at={item.promisedHandoffAt} />],
+            ]} />
+            <p>{item.kind === "EXISTING_COMMITMENT" ? "Existing commitment" : "Pending request requires a new capacity check"}</p>
+          </li>)}</ul>}
           {currentPreview && impact.nextCursor && <p><button type="button" disabled={commands.locked}
             onClick={() => impact.nextCursor && previewEdit(preview.edit, impact.nextCursor)}>Load more affected orders</button></p>}
-          {currentPreview && impact.canSave && <CommandForm key={impact.impactToken} commands={commands} legend="Confirm the reviewed capacity edit"
+          {currentPreview && <p className="impact-expiry">Preview expires <Time at={impact.expiresAt} /></p>}
+          {currentPreview && impact.canSave && <CommandForm className="impact-confirm" key={impact.impactToken} commands={commands} legend="Confirm capacity changes"
             submit="Save capacity change" onSubmit={() => {
               commands.json<"configureCapacity">({ path: "admin/capacity", method: "PUT", json: { ...preview.edit, impactToken: impact.impactToken } }, () => {
                 setPreview(undefined);
                 return "Capacity change saved.";
               });
             }}>
-            <Confirm>I reviewed the impact and confirm these limits.</Confirm>
+            <Confirm>I’ve reviewed the affected orders and confirm these limits.</Confirm>
           </CommandForm>}
         </section>
       )}

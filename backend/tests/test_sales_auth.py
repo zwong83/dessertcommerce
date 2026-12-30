@@ -43,8 +43,12 @@ def login(client, **changes):
 
 def test_salesperson_session_is_distinct_from_customer_and_merchant(client, db, sign_in, otp_messages):
     assert client.get(SALES + "/account").status_code == 401
+    profile = API + "/auth/staff/profile"
+    assert client.get(profile).status_code == 401
     _, merchant = sign_in("ADMIN")
     _, customer = sign_in()
+    assert client.get(profile, headers=customer).status_code == 403
+    assert client.get(profile, headers=merchant).json() == {"displayName": None}
     for headers in (merchant, customer):
         assert client.get(SALES + "/account", headers=headers).status_code == 403
         assert client.post(SALES + "/account/password", headers=headers, json={}).status_code == 403
@@ -57,6 +61,7 @@ def test_salesperson_session_is_distinct_from_customer_and_merchant(client, db, 
     assert "HttpOnly" in created.headers["set-cookie"] and "Secure" in created.headers["set-cookie"]
     _assert_json_contract(created, "registerSalespersonWithSetupLink", COMMISSIONS)
     sales = session_headers(created)
+    assert client.get(profile, headers=sales).json() == {"displayName": REGISTRATION["name"]}
     session = client.get(API + "/session", headers=sales)
     _assert_json_contract(session, "getSession")
     assert session.json() == created.json()

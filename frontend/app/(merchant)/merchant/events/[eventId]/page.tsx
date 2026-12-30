@@ -1,4 +1,5 @@
-import Link from "next/link";
+import { RecordNav } from "@/ui/record-nav";
+import "@/ui/event-overview.css";
 import { notFound } from "next/navigation";
 import { invoicesEnabled } from "@/features";
 import { readBackend } from "@/server/http/backend-client";
@@ -21,9 +22,11 @@ export default async function MerchantEventPage({ params }: { params: Promise<{ 
   });
   const termsVersion = process.env.SWEETCOMMERCE_TERMS_VERSION?.trim();
   const invoices = invoicesEnabled ? await readBackend<EventInvoices>("admin/events/" + eventId + "/invoices") : null;
-  return <main>
-    <nav aria-label="Merchant"><Link href="/merchant/work?kind=EVENT">Event work</Link> · <Link href="/merchant/capacity">Production calendar</Link></nav>
-    <h1>Event {event.number}</h1>
+  return <main className="record-page event-record">
+    <RecordNav back={{ href: "/merchant/work?kind=EVENT", label: "Back to catering requests" }}
+        related={{ href: "/merchant/capacity", label: "Production calendar", icon: "calendar" }} />
+    <h1>Catering details</h1>
+    <p className="record-reference"><strong>Event number</strong> {event.number}</p>
     <EventDetails event={event} />
     {invoices && <EventInvoiceDownloads key={event.id} eventId={event.id} invoices={invoices} csrfToken={csrfToken} />}
     <MerchantEventControls key={accountId + ":" + event.id} event={event} session={{ accountId, role, csrfToken }}

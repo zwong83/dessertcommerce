@@ -4,10 +4,13 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EventDetails, QuoteDetails } from "../frontend/ui/event-details";
 import { CustomerEventCard, CustomerEventOverview } from "../frontend/ui/customer-event-view";
+import { EventRequestReview } from "../frontend/ui/event-request-review";
+import { StageProgress } from "../frontend/ui/stage-progress";
+import { DeliveryAttempts, NoticeDetails } from "../frontend/ui/notice-details";
 import {
   acceptancePayload, balanceCutoff, canReschedule, earliestRequestDate, equipmentCheckPayload, equipmentOutPayload,
   eventCancellation, eventChargePath, eventWorkTarget, extrasPayload, merchantCancellationOptions, merchantCancellationPayload,
-  noticeResolution, quotePayload, requestPayload, reschedulePayload, schedulePayload,
+  noticeResolution, quotePayload, requestMenu, requestOccasion, requestPayload, requestVenue, reschedulePayload, schedulePayload,
   type EventBooking, type EventCharge, type MerchantEvent, type Notice,
 } from "../frontend/ui/event-model";
 import { prepareMutation, sendStandard, StandardProblem } from "../frontend/ui/standard-api";
@@ -91,6 +94,58 @@ test("event requests allow omitted preferences while preserving the API's None r
   assert.equal(specified.specialRequirements, "Nut allergy");
   assert.throws(() => requestPayload(form({ ...requested, theme: "x".repeat(121) }), new Date(now)));
   assert.throws(() => requestPayload(form({ ...requested, specialRequirements: "x".repeat(1001) }), new Date(now)));
+});
+
+test("shared progress describes the current step and fills the right fraction of each journey", () => {
+  for (const steps of [
+    ["Order details", "Review & submit"],
+    ["Category", "Product basics", "Preview", "Complete"],
+    ["Menu", "Event", "Venue", "Contact", "Review"],
+  ]) {
+    for (const [index, name] of steps.entries()) {
+      const html = renderToStaticMarkup(createElement(StageProgress, {
+        label: "Progress", steps, current: index + 1, onBack: () => {},
+      }));
+      assert.ok(html.includes(`aria-description="Step ${index + 1} of ${steps.length}, ${name.replace("&", "&amp;")}"`));
+      assert.ok(html.includes(`--completion:${index / (steps.length - 1)}`));
+      assert.equal(html.match(/data-complete="true"/g)?.length ?? 0, index);
+    }
+  }
+});
+
+test("progress only allows returning to completed steps and locks during submission", () => {
+  const props = { label: "Catering progress", steps: ["Menu", "Event", "Venue", "Contact", "Review"], current: 3, onBack: () => {} };
+  const html = renderToStaticMarkup(createElement(StageProgress, props));
+  assert.equal(html.match(/aria-current="step"/g)?.length, 1);
+  assert.equal(html.match(/<button /g)?.length, 2);
+  assert.match(html, /Menu<\/button>/);
+  assert.match(html, /Event<\/button>/);
+  const locked = renderToStaticMarkup(createElement(StageProgress, { ...props, locked: true }));
+  assert.equal(locked.match(/<button [^>]*disabled/g)?.length, 2);
+  const complete = renderToStaticMarkup(createElement(StageProgress, { ...props, current: 5, onBack: undefined }));
+  assert.doesNotMatch(complete, /<button/);
+});
+
+test("catering stages validate independently of later inputs", () => {
+  assert.deepEqual(requestMenu([]), []);
+  const { eventDate, setupReadyAt, startAt, expectedEndAt, occasion, guestCount, budget } = requested;
+  const details = { eventDate, setupReadyAt, startAt, expectedEndAt, occasion, guestCount, budget };
+  assert.equal(requestOccasion(form(details), new Date(now)).budgetMinor, 19905);
+  assert.throws(() => requestOccasion(form({ ...details, budget: "1.999" }), new Date(now)), /budget/);
+  assert.deepEqual(requestVenue(form(requestSnapshot.venue)), requestSnapshot.venue);
+  assert.throws(() => requestVenue(form({ ...requested, region: " " })), /state or territory/);
+});
+
+test("catering review shows MYT, quantities, estimate, contact, venue and the reviewed referral", () => {
+  const selections = [{ product: { id: id(40), name: "Chocolate tart", unitMinor: 700, cateringMinQuantity: 20 }, quantity: "20" }];
+  const request = requestPayload(form(requested), new Date(now), selections, "MEI26");
+  const html = renderToStaticMarkup(createElement(EventRequestReview, { request, selections }));
+  for (const value of ["Chocolate tart × 20", "140.00", "10:00 MYT", "11:00 – 14:00 MYT", requested.line1, requested.phone, "MEI26"]) {
+    assert.ok(html.includes(value), value);
+  }
+  const custom = renderToStaticMarkup(createElement(EventRequestReview, { request: requestPayload(form(requested), new Date(now)), selections: [] }));
+  assert.match(custom, /Custom menu requested/);
+  assert.doesNotMatch(custom, /Estimated product total/);
 });
 
 test("catering requests carry catalogue IDs and quantities without trusting displayed prices", () => {
@@ -240,6 +295,27 @@ test("equipment retains quote identity and inspection requires exact counts, wit
   assert.deepEqual(extrasPayload(form({ "item-a": "Display stand", "reason-a": "Agreed damage charge", "amount-a": "1.05" }), ["a"]),
     [{ item: "Display stand", reason: "Agreed damage charge", amountMinor: 105 }]);
   assert.throws(() => extrasPayload(form({ "item-a": "Display stand", "reason-a": "Synthetic", "amount-a": "1.005" }), ["a"]), /two decimal places/);
+});
+
+test("merchant notice labels distinguish delivery status, individual attempts and completed follow-up", () => {
+  const details = renderToStaticMarkup(createElement(NoticeDetails, { notice }));
+  assert.match(details, /Notice type<\/dt><dd>Event quoted/);
+  assert.match(details, /Recipient<\/dt><dd>Customer/);
+  assert.match(details, /Delivery status.*Unknown/);
+  assert.match(details, /Next step.*Verify the outcome/);
+  assert.match(renderToStaticMarkup(createElement(DeliveryAttempts, { attempts: [] })), /No delivery attempts recorded/);
+  const at = "2026-12-30T10:15:00Z";
+  const history = renderToStaticMarkup(createElement(DeliveryAttempts, { attempts: [
+    { attempt: 1, channel: "WHATSAPP", outcome: "FAILED", at, safeReason: "PROVIDER_REJECTED" },
+    { attempt: 2, channel: "SMS", outcome: "UNKNOWN", at, safeReason: null },
+  ] }));
+  assert.match(history, /Attempt 1.*Channel.*WhatsApp.*Time.*MYT.*Result.*Failed.*Reason.*Provider rejected/);
+  assert.match(history, /Attempt 2.*SMS.*Unknown/);
+  const resolved = renderToStaticMarkup(createElement(NoticeDetails, {
+    notice: { ...notice, status: "RESOLVED", resolvedAt: at, safeNextAction: "No further action." },
+  }));
+  assert.match(resolved, /Resolved.*Follow-up recorded.*MYT.*Delivery update/);
+  assert.doesNotMatch(resolved, /Next step/);
 });
 
 test("merchant work gives event, exact charge and notice targets and notice resolution only uses supported dispositions", () => {

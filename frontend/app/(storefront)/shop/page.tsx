@@ -6,8 +6,6 @@ import { Icon } from "@/ui/icons";
 import { shopOfferings } from "@/ui/shop-product-model";
 import "./shop.css";
 
-const currency = new Intl.NumberFormat("en-MY", { style: "currency", currency: "MYR" });
-
 export default async function CustomerShop({ searchParams }: { searchParams: Promise<{ category?: string; cursor?: string }> }) {
   const session = await requirePageSession("CUSTOMER");
   const query = await searchParams;
@@ -39,8 +37,9 @@ export default async function CustomerShop({ searchParams }: { searchParams: Pro
             <ul className="shop-offerings" aria-label={`Buy ${product.name}`}>
               {shopOfferings(product).map((offering) => (
                 <li key={offering.id}>
-                  <div className="shop-offering-price">{offering.name && <strong>{offering.name}</strong>}<span className="price">{currency.format(offering.unitMinor / 100)} <small>each</small></span></div>
-                  <AddToCart variant={offering.id} csrfToken={session.csrfToken} />
+                  {offering.name && <strong>{offering.name}</strong>}
+                  <AddToCart variant={offering.id} unitMinor={offering.unitMinor} csrfToken={session.csrfToken}
+                    name={offering.name ? product.name + " · " + offering.name : product.name} />
                 </li>
               ))}
             </ul>

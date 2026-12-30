@@ -110,12 +110,10 @@ export function cateringQuantityIssue({ product, quantity }: CateringSelection):
   return null;
 }
 
-export function requestPayload(
-  form: FormData, now: Date, selections: readonly CateringSelection[] = [], referralCode?: string,
-): EventInput<"submitEventRequest"> {
+export function requestMenu(selections: readonly CateringSelection[]) {
   if (selections.length > 100) throw new Error("Choose up to 100 catering products.");
   const seen = new Set<string>();
-  const catalogueItems = selections.map(selection => {
+  return selections.map(selection => {
     const { product, quantity } = selection;
     if (!uuid.test(product.id)) throw new Error("Refresh the catalogue before selecting products.");
     if (seen.has(product.id)) throw new Error("Choose each catering product only once.");
@@ -124,6 +122,9 @@ export function requestPayload(
     if (issue) throw new Error(issue);
     return { productId: product.id, quantity: Number(quantity) };
   });
+}
+
+export function requestOccasion(form: FormData, now: Date) {
   const eventDate = formText(form, "eventDate");
   if (!isCalendarDate(eventDate) || eventDate < earliestRequestDate(now)) {
     throw new Error("Choose a date that meets the seven-day MYT lead time.");
@@ -131,11 +132,18 @@ export function requestPayload(
   const time = (field: string) => eventDateTime(eventDate + "T" + formText(form, field));
   const setupReadyAt = time("setupReadyAt"), startAt = time("startAt"), expectedEndAt = time("expectedEndAt");
   if (setupReadyAt > startAt || startAt >= expectedEndAt) throw new Error("Enter setup, start and end times in order.");
-  const email = formText(form, "notificationEmail");
-  if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
-    throw new Error("Enter a valid notice email.");
-  }
-  const venue = {
+  return {
+    eventDate, startAt, expectedEndAt, setupReadyAt,
+    guestCount: eventInteger(form, "guestCount", "the guest count", 1, 100_000),
+    budgetMinor: moneyMinor(formText(form, "budget"), "the budget", 0),
+    occasion: eventText(form, "occasion", "the occasion", 120),
+    theme: formText(form, "theme") ? eventText(form, "theme", "the theme", 120) : "None",
+    specialRequirements: formText(form, "specialRequirements") ? eventText(form, "specialRequirements", "the special requirements", 1000) : "None",
+  };
+}
+
+export function requestVenue(form: FormData) {
+  return {
     line1: eventText(form, "line1", "the street address", 200),
     city: eventText(form, "city", "the city", 100),
     postcode: eventText(form, "postcode", "the postcode", 20),
@@ -143,13 +151,20 @@ export function requestPayload(
     ...(formText(form, "line2") && { line2: eventText(form, "line2", "the venue address", 200) }),
     ...(formText(form, "note") && { note: eventText(form, "note", "the venue access notes", 300) }),
   };
+}
+
+export function requestPayload(
+  form: FormData, now: Date, selections: readonly CateringSelection[] = [], referralCode?: string,
+): EventInput<"submitEventRequest"> {
+  const catalogueItems = requestMenu(selections);
+  const occasion = requestOccasion(form, now);
+  const venue = requestVenue(form);
+  const email = formText(form, "notificationEmail");
+  if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) {
+    throw new Error("Enter a valid notice email.");
+  }
   return {
-    eventDate, startAt, expectedEndAt, setupReadyAt, venue,
-    guestCount: eventInteger(form, "guestCount", "the guest count", 1, 100_000),
-    budgetMinor: moneyMinor(formText(form, "budget"), "the budget", 0),
-    occasion: eventText(form, "occasion", "the occasion", 120),
-    theme: formText(form, "theme") ? eventText(form, "theme", "the theme", 120) : "None",
-    specialRequirements: formText(form, "specialRequirements") ? eventText(form, "specialRequirements", "the special requirements", 1000) : "None",
+    ...occasion, venue,
     contactName: eventText(form, "contactName", "the contact name", 120),
     phone: eventText(form, "phone", "the phone number", 24),
     ...(email && { notificationEmail: email }),

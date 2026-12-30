@@ -5,10 +5,15 @@ import { useLoadingToast } from "@/ui/loading-toast";
 import { DayButton, DayPicker, type DayButtonProps } from "@daypicker/react";
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useTransition } from "react";
+import { formatCapacityDate } from "./capacity-month";
+import { Icon } from "./icons";
+import { Select } from "./select";
 import { calendarDate, dateValue } from "./date-input";
 import type { ReadResult } from "./standard-model";
 
 type Calendar = ReadResult<"getCapacityCalendar">;
+const months = Array.from({ length: 12 }, (_, index) =>
+  new Date(2020, index, 1).toLocaleString("en-MY", { month: "long" }));
 const Days = createContext<Calendar["days"]>([]);
 
 function CapacityDay(props: DayButtonProps) {
@@ -23,25 +28,15 @@ function CapacityDay(props: DayButtonProps) {
       <span className="calendar-day-number">{props.day.date.getDate()}</span>
       {!props.modifiers.disabled && (
         <span className="calendar-day-summary">
-          <span>
-            {day
-              ? day.closed
-                ? "Closed"
-                : `${day.allocatedUnits} / ${day.maxUnits}`
-              : "Set limits"}
-          </span>
+          {day ? <span>{day.closed ? "Closed" : `${day.allocatedUnits} / ${day.maxUnits}`}</span>
+            : <span className="calendar-unset">—</span>}
           {day && !day.closed && (
-            <span className="calendar-capacity-track">
-              <span
-                style={{
-                  width: `${day.maxUnits ? Math.min(100, (day.allocatedUnits / day.maxUnits) * 100) : 0}%`,
-                }}
-              />
-            </span>
+            <meter aria-hidden="true" max={day.maxUnits || 1}
+              value={Math.min(day.allocatedUnits, day.maxUnits)} />
           )}
-        {day && day.eventWindows.length > 0 && (
-          <span className="calendar-events">{day.eventWindows.length} events</span>
-        )}
+          {day && day.eventWindows.length > 0 && (
+            <span className="calendar-events">{day.eventWindows.length} {day.eventWindows.length === 1 ? "event" : "events"}</span>
+          )}
         </span>
       )}
     </DayButton>
@@ -70,60 +65,65 @@ export function CapacityCalendar({
         scroll: false,
       }),
     );
-  function month(date: Date) {
-    const start = dateValue(
-      new Date(date.getFullYear(), date.getMonth(), 1, 12),
-    );
-    const end = dateValue(
-      new Date(date.getFullYear(), date.getMonth() + 1, 0, 12),
-    );
-    navigate({ from: start, to: end, date: start });
+  const start = calendarDate(from);
+  const year = start.getFullYear();
+  const monthIndex = start.getMonth();
+  const firstYear = Math.max(1000, Math.min(year - 10, 9979));
+  function changeMonth(nextYear: number, index: number) {
+    const firstDay = new Date(nextYear, index, 1, 12);
+    if (firstDay.getFullYear() < 1000 || firstDay.getFullYear() > 9999) return;
+    navigate({ month: dateValue(firstDay).slice(0, 7) });
   }
   return (
-    <section
-      className="surface production-calendar"
-      aria-labelledby="calendar-dates"
-      aria-busy={pending}
-    >
-      <div className="section-heading-row">
-        <div>
-          <h2 id="calendar-dates">Plan your month</h2>
-          <p>Select a day to view events and edit production limits.</p>
+    <section className="surface production-calendar" aria-label="Monthly production calendar" aria-busy={pending}>
+      <div className="calendar-toolbar">
+        <div className="calendar-period">
+          <label>Month
+            <Select value={String(monthIndex)} disabled={pending}
+              onChange={e => changeMonth(year, Number(e.target.value))}>
+              {months.map((month, i) => <option key={month} value={String(i)}>{month}</option>)}
+            </Select>
+          </label>
+          <label>Year
+            <Select value={String(year)} disabled={pending}
+              onChange={e => changeMonth(Number(e.target.value), monthIndex)}>
+              {Array.from({ length: 21 }, (_, i) => <option key={firstYear + i} value={String(firstYear + i)}>{firstYear + i}</option>)}
+            </Select>
+          </label>
         </div>
-        <button
-          type="button"
-          className="button-secondary"
-          disabled={pending}
-          onClick={() => month(calendarDate(today))}
-        >
-          This month
-        </button>
+        <div className="calendar-navigation" role="group" aria-label="Calendar navigation">
+          <button type="button" className="button-quiet" aria-label="Previous month" title="Previous month"
+            disabled={pending || from === "1000-01-01"} onClick={() => changeMonth(year, monthIndex - 1)}>
+            <Icon name="chevronRight" size={18} />
+          </button>
+          <button type="button" className="button-secondary" disabled={pending}
+            onClick={() => navigate({ date: today })}><Icon name="calendar" size={17} /> Today</button>
+          <button type="button" className="button-quiet" aria-label="Next month" title="Next month"
+            disabled={pending || from === "9999-12-01"} onClick={() => changeMonth(year, monthIndex + 1)}>
+            <Icon name="chevronRight" size={18} />
+          </button>
+        </div>
       </div>
       <Days.Provider value={calendar.days}>
         <DayPicker
           mode="single"
           required
-          month={calendarDate(from)}
-          numberOfMonths={from.slice(0, 7) === to.slice(0, 7) ? 1 : 2}
+          month={start}
+          hideNavigation
           selected={calendarDate(selected)}
           today={calendarDate(today)}
-          onMonthChange={month}
-          onSelect={(date) => navigate({ from, to, date: dateValue(date) })}
-          disabled={
-            pending
-              ? true
-              : [{ before: calendarDate(from) }, { after: calendarDate(to) }]
-          }
-          showOutsideDays={from.slice(0, 7) === to.slice(0, 7)}
+          onMonthChange={date => changeMonth(date.getFullYear(), date.getMonth())}
+          onSelect={date => navigate({ date: dateValue(date) })}
+          disabled={pending ? true : [{ before: start }, { after: calendarDate(to) }]}
+          showOutsideDays
           weekStartsOn={1}
           components={{ DayButton: CapacityDay }}
         />
       </Days.Provider>
       <div className="calendar-caption">
-        <span>Reserved units / daily limit · Malaysia time</span>
-        <span role="status">
-          {!pending && `Selected ${selected}`}
-        </span>
+        <span>Reserved units / daily limit</span>
+        <span>— No daily limit set</span>
+        <span role="status">Selected day (MYT) <strong>{formatCapacityDate(selected)}</strong></span>
       </div>
     </section>
   );

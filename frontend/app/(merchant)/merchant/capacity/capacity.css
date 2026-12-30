@@ -1,0 +1,106 @@
+.calendar-toolbar, .calendar-navigation, .impact-heading, .impact-state,
+.impact-confirm fieldset, .impact-confirm label, .impact-products li {
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+}
+.calendar-toolbar, .impact-heading, .impact-confirm fieldset, .impact-products li {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.calendar-toolbar { align-items: end; padding-bottom: 1rem; border-bottom: 1px solid var(--line); }
+.calendar-period {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  gap: .75rem;
+  width: min(100%, 24rem);
+}
+.calendar-period label { display: grid; gap: var(--field-gap); min-width: 0; }
+.calendar-navigation button { min-height: var(--field-size); }
+.calendar-navigation .button-quiet { width: var(--field-size); padding: 0; }
+.calendar-navigation button:first-child svg { transform: rotate(180deg); }
+.production-calendar .rdp-root { margin-top: .5rem; }
+.production-calendar .rdp-month_grid { width: 100%; }
+.production-calendar .rdp-outside { opacity: .4; }
+.production-calendar .rdp-today .calendar-day-number { text-decoration: underline; text-underline-offset: .16em; }
+.calendar-unset { color: var(--muted); }
+.calendar-caption { align-items: baseline; font-size: .875rem; }
+.calendar-caption strong { margin-inline-start: .3rem; color: var(--ink); }
+.capacity-impact {
+  scroll-margin-top: 1rem;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin-top: 1.5rem;
+  padding: clamp(1rem, 2.2vw, 1.6rem);
+  overflow-wrap: anywhere;
+}
+.capacity-impact:focus { outline: none; }
+.impact-heading h3 { font: 650 clamp(1.35rem, 2vw, 1.75rem)/1.2 var(--serif); letter-spacing: -.025em; }
+.impact-heading time { display: block; margin-top: .35rem; font-weight: 600; font-size: .95rem; }
+.impact-state {
+  background: var(--blush);
+  color: #922236;
+  border-radius: 2rem;
+  font-size: .875rem;
+  font-weight: 700;
+  padding: .45rem .8rem;
+  gap: .45rem;
+}
+.impact-state[data-ready="true"] { color: #245438; background: #e2f1df; }
+.impact-comparison {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  margin-block: 1.25rem;
+  gap: 1rem;
+}
+.impact-comparison > div {
+  background: var(--paper);
+  padding: 1rem;
+  border: 1px solid var(--line);
+  border-radius: .9rem;
+  min-width: 0;
+}
+.impact-comparison > div:last-child { border-color: var(--chart-rose); box-shadow: inset 0 3px var(--accent); }
+.impact-comparison .record-rows > div { padding-block: .45rem; }
+.impact-comparison dl.record-facts { margin-top: .55rem; }
+.impact-comparison dl.record-facts dd { font-size: .95rem; }
+.impact-products h4, .impact-products ul { margin: 0; padding: 0; }
+.impact-products li { border-bottom: 1px solid var(--line); padding-block: .65rem; }
+.capacity-impact .capacity-snapshot { background: var(--paper); margin-block: 1rem; }
+.capacity-impact > p { font-size: .925rem; color: var(--muted); }
+.capacity-impact .impact-warning { color: #922236; font-weight: 650; }
+.capacity-impact .impact-expiry { margin-top: .65rem; font-size: .875rem; }
+.impact-expiry time { font-weight: 700; }
+.capacity-impact .item-list a { font-weight: 700; }
+.capacity-impact .item-list p { font-size: .9rem; color: var(--muted); }
+.impact-confirm { margin: 1rem 0 0; padding-top: 1rem; border-top: 1px solid var(--line); }
+.impact-confirm fieldset { border: 0; padding: 0; margin: 0; }
+.impact-confirm legend { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+.impact-confirm fieldset > p { margin: 0; }
+.impact-confirm label { min-height: 44px; cursor: pointer; }
+.impact-confirm input { flex: none; margin: 0; }
+@media (max-width: 48rem) {
+  .calendar-period, .calendar-navigation { width: 100%; }
+  .calendar-navigation .button-secondary { flex: 1; }
+  .calendar-period { gap: .5rem; }
+  .calendar-period button.select-trigger { padding-inline: .55rem; gap: .3rem; }
+  .impact-comparison { grid-template-columns: minmax(0, 1fr); gap: .65rem; }
+  .impact-comparison > svg { display: none; }
+  .impact-comparison .record-rows > div { grid-template-columns: 1fr 1fr; gap: .45rem; }
+  .impact-comparison .record-rows dd { text-align: right; }
+  .impact-confirm fieldset > p, .impact-confirm button { width: 100%; }
+}
+@media (max-width: 34rem) {
+  .capacity-impact .capacity-snapshot { grid-template-columns: minmax(0, 1fr); }
+  .capacity-impact .capacity-snapshot > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .3rem; border: 0; }
+  .capacity-impact .capacity-snapshot > div + div { border-top: 1px solid var(--line); }
+  .capacity-impact .capacity-snapshot dt { min-height: 0; font-size: .875rem; }
+  .capacity-impact .capacity-snapshot dd { font-size: 1.1rem; margin: 0; }
+  .capacity-impact .capacity-snapshot dd span { display: inline; }
+  .production-calendar .rdp-day_button { text-align: center; align-items: center; }
+  .production-calendar .calendar-day-summary { width: 100%; overflow-wrap: anywhere; line-height: 1.25; font-size: .7rem; }
+  .production-calendar .calendar-day-summary meter { width: 100%; min-width: 0; }
+  .production-calendar .calendar-events { font-size: .675rem; }
+}

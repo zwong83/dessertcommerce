@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CartCount, CartCountProvider } from "./cart-count";
-import { useContext, type ReactNode } from "react";
+import { CartCount, CartCountProvider, ShopCartQueue, type CartSession } from "./cart-count";
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import type { components } from "../contracts/customer-auth-v1";
 import { invoicesEnabled } from "../features";
 import { pageRole } from "../session-recovery";
 import { Icon, type IconName } from "./icons";
@@ -19,7 +20,6 @@ const shopNav: NavItem[] = [
 
 const salesNav: NavItem[] = [
   { href: "/sales", label: "Dashboard", icon: "chart" },
-  { href: "/sales/profile", label: "My profile", icon: "user" },
 ];
 
 const merchantNav: NavItem[] = [
@@ -44,8 +44,16 @@ function currentSection(path: string, href: string) {
 
 function Navigation({ items, path, label }: { items: NavItem[]; path: string; label: string }) {
   const count = useContext(CartCount);
+  const queue = useContext(ShopCartQueue);
+  const cartLink = useRef<HTMLAnchorElement>(null);
   return <nav aria-label={label} className="shell-nav">
     {items.map(item => <Link key={item.href} href={item.href} prefetch={false}
+      ref={item.href === "/cart" ? cartLink : undefined}
+      onNavigate={event => {
+        if (item.href !== "/cart" || !queue?.pending) return;
+        event.preventDefault();
+        void queue.pending.then(() => cartLink.current?.click());
+      }}
       aria-current={path === item.href ? "page" : undefined} data-active={currentSection(path, item.href) || undefined}>
       {item.href === "/cart" ? <span className="cart-nav-icon">
         <Icon name="bag" size={17} />
@@ -56,11 +64,27 @@ function Navigation({ items, path, label }: { items: NavItem[]; path: string; la
   </nav>;
 }
 
-export function SiteShell({ children, merchant = false, displayName, customerSignedIn = false }: {
+function StaffGreeting({ fallback }: { fallback: string }) {
+  const [name, setName] = useState<string | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/v1/auth/staff/profile", { cache: "no-store", signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) return;
+        const profile: components["schemas"]["StaffProfile"] = await response.json();
+        if (!controller.signal.aborted) setName(profile.displayName);
+      })
+      .catch(() => { /* The profile link remains usable without a greeting. */ });
+    return () => controller.abort();
+  }, []);
+  return name ? "Hi, " + name : fallback;
+}
+
+export function SiteShell({ children, merchant = false, displayName, cartSession }: {
   children: ReactNode;
   merchant?: boolean;
   displayName?: string | null;
-  customerSignedIn?: boolean;
+  cartSession?: CartSession;
 }) {
   const path = usePathname();
   const merchantAuth = merchant && (path === "/merchant/login" || path === "/merchant/recover");
@@ -68,8 +92,12 @@ export function SiteShell({ children, merchant = false, displayName, customerSig
   const sales = pageRole(path) === "SALESPERSON";
   const salesAuth = path === "/sales/login" || path === "/sales/join";
   const storefront = !merchant && !sales;
+  const showCustomerAccount = storefront && cartSession && path !== "/login";
   const home = workspace ? "/merchant" : sales && !salesAuth ? "/sales" : "/";
   const portal = merchant ? "Merchant portal" : sales ? "Sales portal" : null;
+  const profile = workspace ? "/merchant/profile" : sales && !salesAuth ? "/sales/profile"
+    : showCustomerAccount ? "/profile" : null;
+  const profileLabel = sales ? "My profile" : "My account";
   const shell = <div className={workspace ? "site-shell workspace-shell" : "site-shell"}>
     <a href="#page-content" className="skip-link">Skip to content</a>
     <header className="site-header">
@@ -80,16 +108,13 @@ export function SiteShell({ children, merchant = false, displayName, customerSig
         </Link>
         {storefront && <Navigation items={shopNav} path={path} label="Storefront" />}
         {sales && !salesAuth && <Navigation items={salesNav} path={path} label="Sales navigation" />}
-        {(merchant || salesAuth) && <div className="site-header-actions">
-          <Link href="/" className="button button-quiet">Storefront <Icon name="arrow" size={15} /></Link>
-          {workspace && <Link href="/merchant/profile" className="customer-display-name" aria-label="My account">
-            <Icon name="user" size={17} /><span>My account</span>
-          </Link>}
-        </div>}
-        {storefront && customerSignedIn && path !== "/login" && <Link className="customer-display-name" href="/profile" aria-label="My account">
-          <Icon name="user" size={17} /><span>{displayName ? "Hi, " + displayName : "My account"}</span>
+        {(merchant || salesAuth) && <Link href="/" className="button button-quiet storefront-link">Storefront <Icon name="arrow" size={15} /></Link>}
+        {profile && <Link className="customer-display-name" href={profile} aria-label={profileLabel}
+          aria-current={path === profile ? "page" : undefined} data-active={path === profile || undefined}>
+          <Icon name="user" size={17} />
+          <span>{storefront ? (displayName ? "Hi, " + displayName : profileLabel) : <StaffGreeting fallback={profileLabel} />}</span>
         </Link>}
-        {storefront && !customerSignedIn && path === "/" && <Link className="button button-quiet site-sign-in" href="/login">Sign in</Link>}
+        {storefront && !cartSession && path === "/" && <Link className="button button-quiet site-sign-in" href="/login">Sign in</Link>}
       </div>
     </header>
     {workspace && <div className="workspace-navigation">
@@ -109,5 +134,5 @@ export function SiteShell({ children, merchant = false, displayName, customerSig
       </nav> : <Link href="/">Customer storefront</Link>}
     </footer>
   </div>;
-  return storefront && customerSignedIn ? <CartCountProvider>{shell}</CartCountProvider> : shell;
+  return showCustomerAccount ? <CartCountProvider key={cartSession.accountId + ":" + cartSession.expiresAt} session={cartSession}>{shell}</CartCountProvider> : shell;
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordFacts } from "./record-facts";
 import { FileUpload } from "./file-upload";
 
 import { useEffect, useState } from "react";
@@ -16,9 +17,11 @@ function FeeOffer({ order, commands }: { order: Order; commands: StandardCommand
       {offer.safeReason && <p>{offer.safeReason}</p>}
       {offer.serviceable ? (
         <>
-          {offer.offeredHandoffAt && <p>Offered handoff <Time at={offer.offeredHandoffAt} /></p>}
-          {offer.feeMinor !== null && <p>Delivery fee {money(offer.feeMinor)}</p>}
-          {offer.totalMinor !== null && <p><strong>Offered total {money(offer.totalMinor)}</strong></p>}
+          <RecordFacts items={[
+            ["Offered handoff", offer.offeredHandoffAt && <Time at={offer.offeredHandoffAt} />],
+            ["Delivery fee", offer.feeMinor !== null && money(offer.feeMinor)],
+            ["Offered total", offer.totalMinor !== null && money(offer.totalMinor)],
+          ]} />
           <details><summary>Terms for this offer</summary><p>{offer.termsText}</p></details>
           {canAcceptFee(order) && (
             <CommandForm key={offer.revision + ":" + offer.termsVersion} commands={commands} legend="Accept this delivery offer"

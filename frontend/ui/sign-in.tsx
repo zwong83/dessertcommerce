@@ -4,7 +4,7 @@ import { useLoadingToast } from "@/ui/loading-toast";
 
 import { ErrorMessage } from "./error-message";
 
-import { useRouter } from "next/navigation";
+import { replaceSession } from "./session-navigation";
 import { type FormEvent, useState } from "react";
 import type { components } from "../contracts/standard-v1";
 import { authPost } from "./auth-api";
@@ -13,7 +13,6 @@ type Challenge = components["schemas"]["Challenge"];
 type Mode = "merchant" | "recovery";
 
 export function SignIn({ mode }: { mode: Mode }) {
-  const router = useRouter();
   const [contact, setContact] = useState("");
   const [code, setCode] = useState("");
   const [challenge, setChallenge] = useState<Challenge | null>(null);
@@ -46,8 +45,7 @@ export function SignIn({ mode }: { mode: Mode }) {
       await authPost("admin/auth/sign-in", {
         challengeId: challenge.challengeId, code,
       });
-      router.replace("/merchant");
-      router.refresh();
+      replaceSession("/merchant");
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Could not verify the code.");
       setBusy(false);

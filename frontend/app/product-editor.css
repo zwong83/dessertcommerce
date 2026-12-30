@@ -12,9 +12,7 @@
 .product-section-heading p { color: var(--muted); font-size: .85rem; margin-top: .45rem; }
 .product-section-icon { display: grid; place-items: center; background: var(--blush); border: 1px solid var(--line); border-radius: .8rem; width: 44px; height: 44px; flex: none; }
 .product-identity-fields { display: grid; gap: 1.5rem; }
-.product-field { display: flex; flex-direction: column; gap: .5rem; min-width: 0; }
-.product-field label { font-size: .85rem; }
-.product-field input { width: 100%; min-width: 0; min-height: 48px; }
+.product-field { display: flex; flex-direction: column; gap: var(--field-gap); min-width: 0; }
 .product-field-help, .product-field-error, .product-section-help, .product-gallery > #gallery-help { font-size: .8rem; line-height: 1.6; color: var(--muted); }
 .product-field-error { color: var(--ink); font-weight: 600; }
 .product-required { font-size: .7rem; font-weight: 400; color: var(--muted); margin-left: .4rem; }

@@ -3,6 +3,7 @@
 import type { CountryCode } from "libphonenumber-js";
 import { type FormEvent, useState } from "react";
 import { AccountPhone, internationalPhone } from "./account-phone";
+import { replaceSession } from "./session-navigation";
 import { authPost } from "./auth-api";
 import { meetsPasswordRules, PasswordChecklist, usernamePattern } from "./customer-password-policy";
 import { ErrorMessage } from "./error-message";
@@ -47,8 +48,7 @@ export function SalesAccessForm({ token }: { token?: string }) {
       } else {
         await authPost("auth/sales/login", { username, password: enteredPassword });
       }
-      // Load a fresh shell with the new session and discard the form from history.
-      window.location.replace("/sales");
+      replaceSession("/sales");
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Please try again.");
     } finally {

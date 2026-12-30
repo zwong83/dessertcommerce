@@ -9,7 +9,7 @@ export default async function CheckoutPage() {
   const session = await requirePageSession("CUSTOMER");
   const cart = await readBackend<BackendRead<"getCart">>("cart");
   return <main className="checkout-page">
-    <header className="checkout-heading">
+    <header className="stage-heading">
       <h1>Checkout</h1>
       <Link href="/cart" prefetch={false}><Icon name="arrow" size={16} /> Back to cart</Link>
     </header>

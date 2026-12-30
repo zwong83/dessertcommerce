@@ -33,12 +33,12 @@ export function WorkQueueList({ items }: { items: WorkItem[] }) {
                 <Icon name={category.icon} size={16} />
                 {category.title}
               </p>
-              <h3>{item.number}</h3>
+              <h3><span className="work-reference">Reference</span> {item.number}</h3>
               <span
                 className="work-status"
                 data-review={reviewStatuses.has(item.status) || undefined}
               >
-                {workStatusLabel(item.kind, item.status)}
+                Status · {workStatusLabel(item.kind, item.status)}
               </span>
             </div>
             <div className="work-item-action">
@@ -51,7 +51,7 @@ export function WorkQueueList({ items }: { items: WorkItem[] }) {
               )}
             </div>
             <div className="work-item-updated">
-              <span>Last updated · MYT</span>
+              <span>Last updated</span>
               <Time at={item.updatedAt} />
             </div>
             <div className="work-item-link">

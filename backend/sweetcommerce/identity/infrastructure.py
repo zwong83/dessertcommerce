@@ -259,8 +259,13 @@ def find_password_merchant(conn, username):
     """, (username,))
 
 
-def find_customer_display_name(conn, account_id):
-    profile = one(conn, "SELECT display_name FROM customer_profile WHERE account_id = %s", (account_id,))
+def find_display_name(conn, role, account_id):
+    query = {
+        Role.CUSTOMER: "SELECT display_name FROM customer_profile WHERE account_id = %s",
+        Role.ADMIN: "SELECT display_name FROM merchant_profile WHERE account_id = %s",
+        Role.SALESPERSON: "SELECT display_name FROM salesperson_profile WHERE account_id = %s",
+    }[role]
+    profile = one(conn, query, (account_id,))
     return profile["display_name"] if profile else None
 
 

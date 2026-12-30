@@ -1,0 +1,31 @@
+.event-overview { display: grid; gap: 1.25rem; }
+.event-overview-grid { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+:is(.customer-events-page, .event-record) :is(.event-panel, .event-quote, .event-payment-panel, .event-transfer-help, .event-documents > section) { padding: clamp(1.2rem, 2.8vw, 2rem); border: 1px solid var(--line); border-radius: 1.25rem; background: var(--paper); min-width: 0; overflow-wrap: anywhere; }
+:is(.customer-events-page, .event-record) .event-confirmed-panel { border-top: 4px solid var(--accent); }
+.event-panel-heading { display: flex; align-items: center; gap: .8rem; margin-bottom: 1.3rem; }
+:is(.customer-events-page, .event-record) .event-panel h2, :is(.customer-events-page, .event-record) .event-quote h2, .event-payment-heading h2, .event-transfer-help h2, .event-documents h2 { font-size: 1.65rem; }
+.event-section-number { display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: 50%; background: var(--blush); font-size: .8rem; font-weight: 750; }
+:is(.customer-events-page, .event-record) :is(.event-info-grid, .event-info-stack, .event-payment-amounts) { margin: 0; }
+.event-info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.2rem; }
+.event-info-stack { display: grid; gap: 1.2rem; }
+:is(.customer-events-page, .event-record) dt { color: var(--muted); font-size: .8rem; font-weight: 500; }
+:is(.customer-events-page, .event-record) dd { margin: .3rem 0 0; font-size: .95rem; font-weight: 600; overflow-wrap: anywhere; white-space: pre-wrap; }
+:is(.customer-events-page, .event-record) .event-subheading { margin-top: 1.6rem; margin-bottom: .6rem; font-size: .9rem; }
+.event-preserve-text { white-space: pre-wrap; }
+.event-muted { color: var(--muted); font-size: .9rem; }
+:is(.customer-events-page, .event-record) .event-schedule-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr)); gap: .65rem; padding: 0; margin-block: 1rem 0; }
+:is(.customer-events-page, .event-record) .event-schedule-list li { display: flex; flex-direction: column; gap: .25rem; padding: .85rem 1rem; border: 0; border-radius: .7rem; background: var(--soft); }
+:is(.customer-events-page, .event-record) .event-schedule-list li > span { color: var(--muted); font-size: .77rem; }
+:is(.customer-events-page, .event-record) .event-schedule-list time { font-size: .85rem; font-weight: 600; }
+:is(.customer-events-page, .event-record) .event-quote > h3 { font-size: 1rem; margin-top: 1.8rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+:is(.customer-events-page, .event-record) .event-quote > h3 + p { margin-top: .6rem; }
+:is(.customer-events-page, .event-record) .event-quote > p { font-size: .92rem; }
+:is(.customer-events-page, .event-record) .event-quote > ul:not(.event-schedule-list) { padding: 0; }
+:is(.customer-events-page, .event-record) .event-quote > ul:not(.event-schedule-list) > li { padding: .9rem 1rem; background: var(--soft); border: 1px solid var(--line); border-radius: .7rem; font-size: .9rem; }
+@media (max-width: 900px) {
+  .event-overview-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 600px) {
+  .event-info-grid { gap: 1rem; }
+  :is(.customer-events-page, .event-record) .event-panel h2 { font-size: 1.5rem; }
+}

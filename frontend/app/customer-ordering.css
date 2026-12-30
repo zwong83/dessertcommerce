@@ -1,12 +1,12 @@
 /* Shared proportions for the customer shopping and catering journeys. */
 :is(.customer-shop-page, .customer-cart-page, .event-request-page) {
-  --order-control-size: 3rem;
+  --order-control-size: var(--field-size);
   --order-gap: 1.25rem;
   --order-padding: clamp(1rem, 2.5vw, 1.5rem);
   width: 100%;
 }
 
-:is(.customer-shop-page, .customer-cart-page, .event-request-page) :is(.button, button, input:not([type="hidden"]):not([type="checkbox"]):not([type="radio"])) {
+:is(.customer-shop-page, .customer-cart-page, .event-request-page) :is(.button, button:not(.date-picker-trigger, .cart-quantity button)) {
   min-height: var(--order-control-size);
 }
 
@@ -30,9 +30,9 @@
 .cart-item-variant, .cart-unit-price span { color: var(--muted); font-size: .85rem; font-weight: 400; }
 .cart-unit-price { font-weight: 750; font-variant-numeric: tabular-nums; }
 .cart-unavailable { color: var(--muted); font-size: .85rem; }
-.cart-item-actions { display: flex; align-items: center; gap: .5rem; margin-top: 1rem; }
-.customer-cart-page .cart-quantity { display: inline-grid; grid-template-columns: repeat(3, 3rem); align-items: center; gap: 0; border: 1px solid var(--line); border-radius: .75rem; background: var(--paper); }
-.cart-quantity button { width: 3rem; padding: 0; border: 0; background: transparent; }
+.cart-item-actions { display: flex; align-items: end; gap: .5rem; margin-top: 1rem; }
+.cart-quantity { display: inline-grid; grid-template-columns: repeat(3, var(--field-size)); align-items: center; gap: 0; border: 1px solid var(--field-line); border-radius: var(--field-radius); background: var(--paper); }
+.cart-quantity button { width: var(--field-size); min-height: calc(var(--field-size) - 2px); padding: 0; border: 0; background: transparent; }
 .cart-quantity output { text-align: center; font-weight: 750; font-variant-numeric: tabular-nums; }
 .cart-remove { flex: none; width: var(--order-control-size); padding: 0; border-color: transparent; }
 .cart-remove svg { color: #c52232; }
@@ -75,3 +75,6 @@ html:has(.cart-summary-dock) { scroll-padding-bottom: 15rem; }
   .cart-item-details { display: contents; }
   .cart-item-actions { grid-column: 1 / -1; margin-top: 0; }
 }
+
+.buy-field { display: grid; justify-items: start; gap: var(--field-gap); }
+.buy-field > span:first-child { font-size: .875rem; color: var(--muted); font-weight: 600; }

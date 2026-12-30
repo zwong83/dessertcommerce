@@ -1,3 +1,4 @@
+import { RecordFacts } from "./record-facts";
 import { useState } from "react";
 import { CommissionView, type DashboardProps } from "./commission-report";
 import { money, monthName, percentage } from "./commission-model";
@@ -39,10 +40,10 @@ export function SalesWorkspace({ initial, data, admin, csrfToken, pending, navig
     <div className="cc-row sg-title">
       <h1>{admin ? "Sales & Commissions" : "My sales & commission"}</h1>
       {admin ? view !== "team" && data.people.length > 0 &&
-        <Select className="cc-filter-select" aria-label="Salesperson" value={selected ? selected.id : ""} onChange={e => setPersonId(e.target.value)}>
+        <label className="report-filter">Salesperson<Select className="cc-filter-select" aria-label="Salesperson" value={selected ? selected.id : ""} onChange={e => setPersonId(e.target.value)}>
           <option value="">All salespeople</option>
           {data.people.map(p => <option key={p.id} value={p.id}>{p.displayName} · {p.code}</option>)}
-        </Select> : <b>{me.displayName}{view !== "referral" && " · " + me.code}</b>}
+        </Select></label> : <RecordFacts items={[["Salesperson", me.displayName], ["Referral code", view !== "referral" && me.code]]} />}
     </div>
     <nav className="sg-nav" aria-label="Sales workspace">
       {(Object.keys(tabs) as SalesView[]).map(key => <button key={key} type="button" disabled={pending}

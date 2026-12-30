@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordFacts } from "./record-facts";
 import { useLoadingToast } from "@/ui/loading-toast";
 import { invoicesEnabled } from "../features";
 
@@ -76,16 +77,19 @@ export function EventCapacity({ event }: { event: MerchantEvent }) {
       <h3>Calendar {result.from} to {result.to}</h3>
       {!result.calendar.days.length && <p>No production limits or event windows are listed for these dates.</p>}
       <ul className="item-list">{result.calendar.days.map(day => <li key={day.date}>
-        <p>{day.date} · {day.closed ? "Closed" : "Open"} · {day.allocatedUnits} of {day.maxUnits} production units allocated</p>
+        <RecordFacts items={[
+          ["Date", day.date], ["Availability", day.closed ? "Closed" : "Open"],
+          ["Allocated units", day.allocatedUnits], ["Daily limit", day.maxUnits ?? "Not set"],
+        ]} />
         {day.eventWindows.length ? <ul>{day.eventWindows.map(window =>
           <li key={window.eventId + ":" + window.startsAt}>
             {window.eventId === event.id ? "This event" : <Link href={"/merchant/events/" + window.eventId} prefetch={false}>Other event</Link>}
-            {" · "}{label(window.status)} · <Time at={window.startsAt} /> to <Time at={window.endsAt} />
+            <RecordFacts items={[["Status", label(window.status)], ["Starts", <Time at={window.startsAt} />], ["Ends", <Time at={window.endsAt} />]]} />
           </li>,
         )}</ul> : <p>No active event windows listed.</p>}
       </li>)}</ul>
     </div>}
-    <p><Link href={"/merchant/capacity?" + new URLSearchParams({ from: date, date })}>Open production calendar</Link></p>
+    <p><Link href={"/merchant/capacity?" + new URLSearchParams({ date })}>Open production calendar</Link></p>
   </section>;
 }
 
@@ -126,7 +130,7 @@ export function QuoteEditor({ event, termsVersion, commands }: { event: Merchant
       initial={quote?.deliveryFeeMinor === undefined ? "" : (quote.deliveryFeeMinor / 100).toFixed(2)}
       aria-describedby="delivery-help">Delivery included in the total (MYR)</EventField>
     <p id="delivery-help">Enter the delivery fee charged to the customer, or 0 for no delivery fee.</p>
-    {preview !== undefined && <p>Deposit {money(Math.ceil(preview / 2))} · Balance {money(Math.floor(preview / 2))}</p>}
+    {preview !== undefined && <RecordFacts items={[["Deposit", money(Math.ceil(preview / 2))], ["Balance", money(Math.floor(preview / 2))]]} />}
     {invoicesEnabled && <details open={billingRows.length > 0 || undefined}>
       <summary>Invoice billing details</summary>
       <p>Add the agreed price breakdown. Without line items, the invoice shows the package total.</p>
