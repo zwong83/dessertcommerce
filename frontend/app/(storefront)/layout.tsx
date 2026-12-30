@@ -3,6 +3,6 @@ import { storefrontSession } from "@/server/http/page-session";
 import { SiteShell } from "@/ui/site-shell";
 
 export default async function StorefrontLayout({ children }: { children: ReactNode }) {
-  const { profile } = await storefrontSession();
-  return <SiteShell displayName={profile?.displayName} customerSignedIn={profile !== null}>{children}</SiteShell>;
+  const { profile, cartSession } = await storefrontSession();
+  return <SiteShell displayName={profile?.displayName} cartSession={cartSession}>{children}</SiteShell>;
 }

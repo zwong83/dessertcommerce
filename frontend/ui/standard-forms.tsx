@@ -159,7 +159,7 @@ export function CommandForm({ commands, legend, submit, children, onSubmit, clas
 
 export function Field({ children, name, ...props }: React.ComponentProps<"input"> & { children: ReactNode; name: string }) {
   return <p><label>{children}<br />{props.type === "date" || props.type === "datetime-local"
-    ? <DateInput {...props} name={name} /> : <input {...props} name={name} />}</label></p>;
+    ? <DateInput {...props} name={name} /> : <input className="full-width-field" {...props} name={name} />}</label></p>;
 }
 
 export function SelectField({ children, options, name, defaultValue, onChange, required = true }: {

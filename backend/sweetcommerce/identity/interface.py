@@ -92,6 +92,10 @@ def router(service: IdentityService, origin: str, *, customer_phone_verification
     def customer_profile(request: Request):
         return {"displayName": service.customer_display_name(cookie(request, SESSION_COOKIE))}
 
+    @api.get("/auth/staff/profile", operation_id="getStaffProfile")
+    def staff_profile(request: Request):
+        return {"displayName": service.staff_display_name(cookie(request, SESSION_COOKIE))}
+
     @api.get("/auth/customer/account", operation_id="getCustomerAccount")
     def get_customer_account(request: Request):
         session = require_session(request, service, origin, Role.CUSTOMER)

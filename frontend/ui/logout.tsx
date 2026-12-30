@@ -5,11 +5,10 @@ import { useLoadingToast } from "@/ui/loading-toast";
 import { ErrorMessage } from "./error-message";
 import { referrals } from "./referral-model";
 
-import { useRouter } from "next/navigation";
+import { replaceSession } from "./session-navigation";
 import { useState } from "react";
 
 export function Logout({ csrfToken, login, label = "Log out" }: { csrfToken: string; login: string; label?: string }) {
-  const router = useRouter();
   const [status, setStatus] = useState<"idle" | "sending" | "failed">("idle");
   useLoadingToast(status === "sending", "Logging out…");
 
@@ -20,8 +19,7 @@ export function Logout({ csrfToken, login, label = "Log out" }: { csrfToken: str
       if (!response.ok && response.status !== 401) throw new Error("Logout failed.");
       try { referrals.clear(); } catch { /* Storage may be disabled. */ }
       try { sessionStorage.removeItem("sweetcommerce.activeReview"); } catch { /* Storage may be disabled. */ }
-      router.replace(login);
-      router.refresh();
+      replaceSession(login);
     } catch {
       setStatus("failed");
     }

@@ -1,3 +1,4 @@
+import { RecordFacts } from "./record-facts";
 import { useState } from "react";
 import { CommissionDialog, monthFields, type Ask } from "./commission-actions";
 import { localDate, money, monthName, nextRate, parseRate, percentage, previewRates,
@@ -63,7 +64,7 @@ function Membership({ person, ask }: DetailProps) {
   const action = active ? "Suspend" : "Reactivate";
   return <section className="cc-card">
     <h2>Sales access</h2>
-    <p>{displayName} · {code} · {!active ? "Suspended" : joined ? "Active" : "Setup required"}</p>
+    <RecordFacts layout="rows" items={[["Salesperson", displayName], ["Referral code", code], ["Account status", !active ? "Suspended" : joined ? "Active" : "Setup required"]]} />
     {!joined && active && <p>Share a private setup link so this person can create a dedicated salesperson login.</p>}
     <div className="actions">
       {!joined && active && <button type="button" onClick={() => ask({
@@ -126,7 +127,7 @@ export function SalesTeam({ report, csrfToken, refresh, pending, manageOnly, onS
       {people.length ? <table className="cc-table">
         <thead><tr>{columns.map(column => <th key={column} scope="col">{column}</th>)}</tr></thead>
         <tbody>{people.map(p => <tr key={p.id}>
-          <td><b>{p.displayName}</b><small>{p.code}{!p.active ? " · Suspended" : !p.joined ? " · Setup required" : ""}</small></td>
+          <td><b>{p.displayName}</b><small>Code {p.code}{!p.active ? " · Suspended" : !p.joined ? " · Setup required" : ""}</small></td>
           <td data-col={columns[1]}>{money(p.statement.eligibleMinor)}</td>
           <td data-col={columns[2]}>{percentage(p.statement.rateBps)}</td>
           <td data-col={columns[3]}><strong>{money(p.statement.commissionMinor)}</strong></td>

@@ -173,9 +173,9 @@ export function MerchantCatalogue({ csrfToken }: { csrfToken: string }) {
         <div className="catalogue-search-row">
           <div className="catalogue-search-field">
             <label htmlFor="catalogue-search">Search products</label>
-            <div className="catalogue-search-input"><Icon name="search" size={20} />
+            <div className="search-field catalogue-search-input"><Icon name="search" size={20} />
               <input ref={searchInput} id="catalogue-search" type="search" value={filters.search}
-                placeholder="Try tart, Christmas or chocolate…" maxLength={120}
+                placeholder="Try tart or chocolate…" maxLength={120}
                 aria-describedby="catalogue-search-help" aria-controls="catalogue-product-results"
                 onChange={event => changeFilter("search", event.target.value)}
                 onKeyDown={event => { if (event.key === "Escape") changeFilter("search", ""); }} />

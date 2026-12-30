@@ -26,7 +26,7 @@ export const storefrontSession = cache(async () => {
     const { session, ended } = await pageSession();
     if (session?.role !== "CUSTOMER") return { profile: null, ended };
     const profile = await readSessionProbe<components["schemas"]["CustomerProfile"]>("auth/customer/profile");
-    return { profile, ended: false };
+    return { profile, ended: false, cartSession: { accountId: session.accountId, expiresAt: session.expiresAt } };
   } catch (error) {
     if (!(error instanceof ApiProblem)) throw error;
     return { profile: null, ended: sessionEnded(error.status, error.code) };

@@ -1,6 +1,8 @@
 "use client";
 
+import { RecordFacts } from "./record-facts";
 import { Select } from "@/ui/select";
+import { Icon } from "./icons";
 import { useState } from "react";
 import { priceInSen } from "./merchant-catalog-model";
 import { CommandFeedback, CommandForm, Confirm, Field, LocalTimeField, SelectField, useStandardCommands, type StandardCommands } from "./standard-forms";
@@ -8,17 +10,27 @@ import { formText, localTime, money, mytInput, requiredText, type AdminOrder, ty
 
 type OrderAction = JsonInput<"changeStandardOrder">["action"];
 const actionLabels: Record<OrderAction, string> = {
-  ACCEPT_CASH: "Accept Cash pickup",
+  ACCEPT_CASH: "Accept cash pickup",
   REJECT: "Decline order",
   START_PREPARATION: "Start preparation",
   MARK_READY: "Mark ready for handoff",
   HANDOFF: "Record actual handoff",
   COMPLETE: "Complete order",
-  MARK_NO_SHOW: "Record missed Cash pickup",
+  MARK_NO_SHOW: "Record missed cash pickup",
   RECORD_INCIDENT: "Record handoff incident",
   CANCEL: "Cancel order",
   RECORD_DRIVER_ARRIVAL: "Record driver arrival",
 };
+
+function OrderReason({ title }: { title: string }) {
+  return <div className="order-reason">
+    <label>
+      <span>{title}</span>
+      <textarea name="reason" rows={5} required maxLength={500} />
+    </label>
+    <small>Up to 500 characters</small>
+  </div>;
+}
 
 function Lifecycle({ order, commands }: { order: AdminOrder; commands: StandardCommands }) {
   const options = (Object.entries(actionLabels) as [OrderAction, string][]).filter(([key]) => order.allowedActions.includes(key));
@@ -31,7 +43,7 @@ function Lifecycle({ order, commands }: { order: AdminOrder; commands: StandardC
   const recordsCashPickup = action === "HANDOFF" && cash;
 
   return (
-    <CommandForm commands={commands} legend="Order lifecycle" submit="Save order action"
+    <CommandForm commands={commands} className="order-lifecycle" legend="Update order" submit={action ? actionLabels[action] : "Save order action"}
       onSubmit={(data, form) => {
         if (!action) throw new Error("Choose an available order action.");
         const input: JsonInput<"changeStandardOrder"> = { action };
@@ -51,8 +63,8 @@ function Lifecycle({ order, commands }: { order: AdminOrder; commands: StandardC
           {options.map(([value, title]) => <option key={value} value={value}>{title}</option>)}
         </Select>
       </label></p>
-      <div key={action}>
-        {needsReason && <Field name="reason" maxLength={500} required>Reason for this action</Field>}
+      <div className="order-action-fields" key={action}>
+        {needsReason && <OrderReason title="Reason for this action" />}
         {action === "CANCEL" && <>
           <SelectField name="basis" options={[
             ["", "Choose a cancellation basis"], ["MERCHANT_UNABLE", "Merchant cannot fulfil"], ["CUSTOMER_POLICY", "Customer policy"], ["EXCEPTION", "Exception"],
@@ -78,8 +90,11 @@ function DeliveryFee({ order, commands }: { order: AdminOrder; commands: Standar
   return (
     <section aria-label="Delivery serviceability">
       <h2>Delivery serviceability</h2>
-      {order.feeOffer && <p>{order.feeOffer.serviceable ? "Current offer" : "Delivery declined"}{order.feeOffer.feeMinor !== null && " · " + money(order.feeOffer.feeMinor)}
-        {order.feeOffer.offeredHandoffAt && " · " + localTime(order.feeOffer.offeredHandoffAt)}</p>}
+      {order.feeOffer && <RecordFacts items={[
+        ["Delivery decision", order.feeOffer.serviceable ? "Current offer" : "Delivery declined"],
+        ["Delivery fee", order.feeOffer.feeMinor !== null && money(order.feeOffer.feeMinor)],
+        ["Offered handoff", order.feeOffer.offeredHandoffAt && localTime(order.feeOffer.offeredHandoffAt)],
+      ]} />}
       {canQuote && <CommandForm commands={commands} legend="Review the requested address and handoff" submit="Save delivery decision"
         onSubmit={(data, form) => {
           const input: JsonInput<"quoteDeliveryFee"> = { serviceable: decision === "offer", reason: requiredText(data, "reason", "a reason") };
@@ -101,7 +116,7 @@ function DeliveryFee({ order, commands }: { order: AdminOrder; commands: Standar
           <Field name="fee" inputMode="decimal" required>Delivery fee (MYR)</Field>
           <LocalTimeField name="handoff">Offered handoff</LocalTimeField>
         </>}
-        <Field name="reason" maxLength={500} required>Customer-facing reason</Field>
+        <OrderReason title="Customer-facing reason" />
         <div key={decision}><Confirm>I reviewed the address and confirm this delivery decision.</Confirm></div>
       </CommandForm>}
     </section>
@@ -154,7 +169,7 @@ function DeliveryRecovery({ order, commands }: { order: AdminOrder; commands: St
         <SelectField name="kind" options={options}>Recovery type</SelectField>
         <LocalTimeField name="proposed">Revised handoff</LocalTimeField>
         <p><label><input type="checkbox" name="production" /> Requires new production</label></p>
-        <Field name="reason" maxLength={500} required>Reason for the change</Field>
+        <OrderReason title="Reason for the change" />
         <ConsentFields />
       </CommandForm>}
       {adjust && <CommandForm commands={commands} legend="Record an agreed separate delivery charge" submit="Save separate charge"
@@ -170,7 +185,7 @@ function DeliveryRecovery({ order, commands }: { order: AdminOrder; commands: St
           });
         }}>
         <Field name="amount" inputMode="decimal" required>Separate charge amount (MYR)</Field>
-        <Field name="reason" maxLength={500} required>Reason for this charge</Field>
+        <OrderReason title="Reason for this charge" />
         <ConsentFields />
       </CommandForm>}
     </section>
@@ -180,14 +195,18 @@ function DeliveryRecovery({ order, commands }: { order: AdminOrder; commands: St
 export function MerchantOrderActions({ order, session }: { order: AdminOrder; session: Session }) {
   const commands = useStandardCommands(session);
   return (
-    <section aria-label="Merchant order actions">
-      <h2>Order actions</h2>
+    <section className="surface order-actions" aria-label="Merchant order actions">
+      <header className="order-actions-heading">
+        <h2><Icon name="edit" /> Order actions</h2>
+        <button type="button" className="button-quiet" disabled={commands.busy} onClick={commands.refresh}>
+          <Icon name="refresh" size={16} /> Refresh order status
+        </button>
+      </header>
       <CommandFeedback commands={commands} />
-      <p><button type="button" disabled={commands.busy} onClick={commands.refresh}>Refresh order status</button></p>
       <DeliveryFee order={order} commands={commands} />
       <Lifecycle order={order} commands={commands} />
       <DeliveryRecovery order={order} commands={commands} />
-      {!order.allowedActions.length && <p>There are no order actions available at this stage.</p>}
+      {!order.allowedActions.length && <p>No further actions are available for this order.</p>}
     </section>
   );
 }

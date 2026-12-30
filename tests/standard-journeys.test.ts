@@ -6,7 +6,7 @@ import { ChargeDetails, OrderDetails } from "../frontend/ui/order-details";
 import { prepareMutation, proofExtension, sendStandard, StandardProblem } from "../frontend/ui/standard-api";
 import {
   boundedQuery, canAcceptFee, cancellationInput, customerNextStep, isCalendarDate, merchantChargePath, mytInput, proofIssue, whatsAppLink, workTarget,
-  type Charge, type JsonInput, type Order, type WorkItem,
+  type AdminOrder, type Charge, type JsonInput, type Order, type WorkItem,
 } from "../frontend/ui/standard-model";
 
 const orderId = "10000000-0000-4000-8000-000000000001";
@@ -56,13 +56,39 @@ test("tracking distinguishes requested and promised time, readiness, arrival and
     order: { ...order, promisedHandoffAt: promised, readyAt: "2026-11-10T02:45:00.000Z", driverArrivedAt: "2026-11-10T02:55:00.000Z" },
     contactPhone: order.phone,
   }));
-  assert.match(html, /Requested handoff <time/);
-  assert.match(html, /Promised handoff <time/);
-  assert.match(html, /Ready at <time/);
-  assert.match(html, /Driver arrived at <time/);
+  assert.match(html, /Requested handoff<\/dt><dd><time/);
+  assert.match(html, /Promised handoff<\/dt><dd><time/);
+  assert.match(html, /Ready at<\/dt><dd><time/);
+  assert.match(html, /Driver arrived at<\/dt><dd><time/);
   assert.doesNotMatch(html, /Handed off at/);
+  assert.match(html, /Contact name<\/dt><dd>Test Customer/);
+  assert.match(html, /Phone number<\/dt><dd>\+60000000001/);
+  assert.match(html, /Agreed total<\/dt><dd>Pending agreement/);
   assert.match(html, /Captured test terms/);
   assert.match(html, /MYT/);
+});
+
+test("merchant status guides the merchant and closed orders no longer imply a pending handoff", () => {
+  const cash: Order = { ...order, status: "AWAITING_CASH", fulfilment: "PICKUP", paymentMethod: "CASH",
+    feeOffer: null, feeMinor: 0, totalMinor: order.subtotalMinor, safeOutcome: "Wait for the merchant.", allowedActions: [] };
+  const admin: AdminOrder = { ...cash, contactPhone: cash.phone, recentHistory: [], allowedActions: ["ACCEPT_CASH", "REJECT"] };
+  const render = (value: Order | AdminOrder) =>
+    renderToStaticMarkup(createElement(OrderDetails, { order: value, contactPhone: cash.phone }));
+  assert.match(render(cash), /Wait for the merchant/);
+  assert.match(render(admin), /accept or decline/);
+  assert.doesNotMatch(render(admin), /Wait for the merchant/);
+  const declined = render({ ...admin, status: "REJECTED", allowedActions: [] });
+  assert.match(declined, /Not confirmed/);
+  assert.doesNotMatch(declined, /Pending confirmation|accept or decline/);
+});
+
+test("order details keep zero fees visible and distinguish them from pending fees", () => {
+  const html = renderToStaticMarkup(createElement(OrderDetails, {
+    order: { ...order, feeMinor: 0, totalMinor: order.subtotalMinor }, contactPhone: order.phone,
+  }));
+  assert.match(html, /Delivery fee<\/dt><dd>RM\s?0\.00/);
+  assert.match(html, /Agreed total<\/dt><dd><strong>RM\s?18\.00/);
+  assert.doesNotMatch(html, /Pending agreement|Email for updates/);
 });
 
 test("top-up shows the server amount and current deadline even while proof is under review", () => {

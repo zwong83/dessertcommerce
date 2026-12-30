@@ -46,6 +46,7 @@ def test_merchant_signup_requires_enrollment_and_cannot_replace_existing_credent
     credentials = {"username": DETAILS["username"].upper(), "password": DETAILS["password"]}
     login = post(client, "password", credentials)
     assert login.status_code == 200 and login.json()["role"] == "ADMIN"
+    assert client.get(API + "/auth/staff/profile").json() == {"displayName": DETAILS["name"]}
     assert client.post(API + "/auth/customer/password", headers={"Origin": ORIGIN}, json=credentials).status_code == 401
 
 

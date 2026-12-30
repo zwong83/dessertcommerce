@@ -1,3 +1,5 @@
+import { RecordNav } from "@/ui/record-nav";
+import { RecordFacts } from "@/ui/record-facts";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { readBackend } from "@/server/http/backend-client";
@@ -19,9 +21,11 @@ export default async function MerchantOrderPage({ params }: { params: Promise<{ 
     throw error;
   }
   return (
-    <main>
-      <nav aria-label="Merchant"><Link href="/merchant">Workspace</Link> · <Link href="/merchant/work">Work queue</Link></nav>
-      <h1>Order {order.number}</h1>
+    <main className="record-page">
+      <RecordNav back={{ href: "/merchant/work", label: "Back to work queue" }}
+        related={{ href: "/merchant", label: "Merchant overview", icon: "grid" }} />
+      <h1>Order details</h1>
+      <p className="record-reference"><strong>Order number</strong> {order.number}</p>
       <OrderDetails order={order} contactPhone={order.contactPhone} />
       <MerchantOrderActions key={accountId + ":" + order.id} order={order} session={{ accountId, role, csrfToken }} />
       {[...(order.charge ? [order.charge] : []), ...order.adjustments].map(charge => <section key={charge.id}>
@@ -33,7 +37,7 @@ export default async function MerchantOrderPage({ params }: { params: Promise<{ 
         <h2>Recent order activity</h2>
         {!order.recentHistory.length && <p>No recent activity.</p>}
         <ul className="item-list">{order.recentHistory.map((entry, index) => <li key={entry.at + ":" + index}>
-          <strong>{label(entry.action)}</strong> · <Time at={entry.at} />{entry.safeReason && <p>{entry.safeReason}</p>}
+          <RecordFacts items={[["Action", label(entry.action)], ["Time", <Time at={entry.at} />], ["Reason", entry.safeReason]]} />
         </li>)}</ul>
       </section>
     </main>

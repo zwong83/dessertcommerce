@@ -1031,6 +1031,54 @@
         }
       }
     },
+    "/auth/staff/profile": {
+      "get": {
+        "operationId": "getStaffProfile",
+        "summary": "Read the signed-in staff display name",
+        "responses": {
+          "200": {
+            "description": "Display name of the signed-in merchant or salesperson, if set",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign-in required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Staff access required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service unavailable",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/auth/customer/profile": {
       "get": {
         "operationId": "getCustomerProfile",
@@ -1302,6 +1350,14 @@
           "requestId",
           "retryable"
         ]
+      },
+      "StaffProfile": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["displayName"],
+        "properties": {
+          "displayName": { "type": ["string", "null"], "maxLength": 120 }
+        }
       },
       "CustomerProfile": {
         "type": "object",

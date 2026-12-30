@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { requirePageSession } from "@/server/http/page-session";
 import { Icon } from "@/ui/icons";
+import { RecordFacts } from "@/ui/record-facts";
 import { Logout } from "@/ui/logout";
 
 export default async function MerchantProfilePage() {
@@ -16,7 +17,7 @@ export default async function MerchantProfilePage() {
       </aside>
       <section className="surface account-panel">
         <h2>Merchant profile</h2>
-        <p>Gather Dessert merchant account</p>
+        <RecordFacts layout="rows" items={[["Shop", "Gather Dessert"], ["Role", "Merchant"]]} />
         <Link href="/merchant">Back to merchant workspace</Link>
       </section>
     </div>

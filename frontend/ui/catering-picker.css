@@ -1,9 +1,5 @@
-.catering-picker { margin-bottom: 1.25rem; }
 .catering-search { margin-top: 1.3rem; }
-.catering-search > span { display: flex; align-items: center; gap: .65rem; margin-top: .45rem; padding-left: .85rem; border: 1px solid var(--line); border-radius: .75rem; background: var(--paper); }
-.catering-search > span:focus-within { outline: 2px solid var(--ink); outline-offset: 2px; }
-.catering-search input { border: 0; background: transparent; margin: 0 !important; }
-.catering-search input:focus-visible { outline: 0; box-shadow: none; }
+.catering-search .search-field { margin-top: var(--field-gap); }
 .catering-picker .catering-result-count { font-size: .8rem; color: var(--muted); margin: .8rem 0; }
 .catering-product-list, .catering-selected-list { list-style: none; margin: 0; padding: 0; }
 .catering-product-list { display: grid; grid-auto-rows: 1fr; gap: .75rem; }

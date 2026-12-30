@@ -10,9 +10,9 @@ const axis = new Intl.NumberFormat("en-MY", { notation: "compact", maximumFracti
 function MetricSelect({ title, metric, change }: {
   title: string; metric: Metric; change: (metric: Metric) => void;
 }) {
-  return <Select className="cc-filter-select" aria-label={title} value={metric} onChange={e => change(e.target.value as Metric)}>
+  return <label className="report-filter">{title}<Select className="cc-filter-select" aria-label={title} value={metric} onChange={e => change(e.target.value as Metric)}>
     {Object.entries(names).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-  </Select>;
+  </Select></label>;
 }
 
 function Change({ points, current }: { points: ReturnType<typeof monthSeries>; current: boolean }) {

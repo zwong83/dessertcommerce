@@ -403,4 +403,11 @@ class IdentityService:
     def customer_display_name(self, raw_token: str | None) -> str | None:
         session = self.get_session(raw_token, Role.CUSTOMER)
         with self._db.connection() as conn:
-            return store.find_customer_display_name(conn, session.account_id)
+            return store.find_display_name(conn, session.role, session.account_id)
+
+    def staff_display_name(self, raw_token: str | None) -> str | None:
+        session = self.get_session(raw_token)
+        if session.role not in (Role.ADMIN, Role.SALESPERSON):
+            raise AccessDenied("This action requires a staff account.")
+        with self._db.connection() as conn:
+            return store.find_display_name(conn, session.role, session.account_id)

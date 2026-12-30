@@ -3,7 +3,7 @@
 import { useLoadingToast } from "@/ui/loading-toast";
 
 import type { CountryCode } from "libphonenumber-js";
-import { useRouter } from "next/navigation";
+import { replaceSession } from "./session-navigation";
 import { type FormEvent, useEffect, useRef, useState } from "react";
 import type { components } from "../contracts/customer-auth-v1";
 import { Icon } from "./icons";
@@ -26,7 +26,6 @@ export function CustomerAccess({ destination, customerPhoneVerification }: {
   destination: CustomerDestination;
   customerPhoneVerification: boolean;
 }) {
-  const router = useRouter();
   const [intent, setIntent] = useState<Intent>("login");
   const [method, setMethod] = useState<Method>("password");
   const [country, setCountry] = useState<CountryCode>("MY");
@@ -155,8 +154,7 @@ export function CustomerAccess({ destination, customerPhoneVerification }: {
     bindReferral(session.accountId);
     setRegistration(null);
     setSignupPassword("");
-    router.replace(destination);
-    router.refresh();
+    replaceSession(destination);
   }
 
   function clearPasswordMismatch() {

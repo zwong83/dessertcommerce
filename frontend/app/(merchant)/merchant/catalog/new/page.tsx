@@ -1,15 +1,16 @@
 import Link from "next/link";
 import { requirePageSession } from "@/server/http/page-session";
+import { Icon } from "@/ui/icons";
 import { MerchantProductDraft } from "@/ui/merchant-product-wizard";
 
 export default async function NewMerchantProductPage() {
   const { accountId, csrfToken } = await requirePageSession("ADMIN");
   return (
     <main className="wide-page product-draft-page">
-      <p className="product-breadcrumb"><Link href="/merchant/catalog">← Back to catalogue</Link></p>
-      <div className="page-heading"><div><p className="eyebrow">Catalogue</p>
-      <h1>Add product</h1>
-      <p>Add products to your shared shop and catering menu, then review before publishing.</p></div></div>
+      <header className="stage-heading">
+        <h1>Add product</h1>
+        <Link href="/merchant/catalog"><Icon name="arrow" size={16} /> Back to catalogue</Link>
+      </header>
       <MerchantProductDraft key={accountId} accountId={accountId} csrfToken={csrfToken} />
     </main>
   );

@@ -10,6 +10,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { CountryCode } from "libphonenumber-js";
 import { internationalPhone } from "./account-phone";
+import { StageProgress } from "./stage-progress";
+import { EventRequestReview } from "./event-request-review";
 import { EventRequestFields, EventRequestGuide } from "./event-request-fields";
 import { CateringCataloguePicker } from "./event-catalogue-picker";
 import { ReferralField, useReferral } from "./referral-field";
@@ -20,7 +22,10 @@ import { label, money, proofIssue, proofTypes, uuid, type Proof, type Session, t
 import { Time } from "./order-details";
 import { QuoteDetails } from "./event-details";
 import { EventFeedback, EventForm, useEventCommands, useEventDeadline, type EventCommands } from "./event-forms";
-import { acceptancePayload, balanceCutoff, eventCancellation, eventChargeNames, requestPayload, type CateringSelection, type EventBooking, type EventCharge } from "./event-model";
+import {
+  acceptancePayload, balanceCutoff, eventCancellation, eventChargeNames, earliestRequestDate,
+  requestMenu, requestOccasion, requestVenue, requestPayload, type CateringSelection, type EventBooking, type EventCharge,
+} from "./event-model";
 
 async function requestOutcome(key: string) {
   try {
@@ -32,6 +37,8 @@ async function requestOutcome(key: string) {
     throw error;
   }
 }
+
+const requestSteps = ["Menu", "Event", "Venue", "Contact", "Review"] as const;
 
 export function EventRequestForm({ session, minimumDate }: { session: Session; minimumDate: string }) {
   const router = useRouter();
@@ -47,6 +54,10 @@ export function EventRequestForm({ session, minimumDate }: { session: Session; m
   const [country, setCountry] = useState<CountryCode>("MY");
   const [phone, setPhone] = useState("");
   const [selections, setSelections] = useState<CateringSelection[]>([]);
+
+  const [step, setStep] = useState(1);
+  const [review, setReview] = useState<ReturnType<typeof requestPayload>>();
+  const [earliest, setEarliest] = useState(minimumDate);
 
   useEffect(() => {
     try {
@@ -98,6 +109,61 @@ export function EventRequestForm({ session, minimumDate }: { session: Session; m
     }
   }
 
+  function goTo(target: number) {
+    commands.clearNotice();
+    setReview(undefined);
+    setStep(target);
+  }
+
+  function advance(data: FormData) {
+    const now = new Date();
+    const minimum = earliestRequestDate(now);
+    if (step >= 2 && String(data.get("eventDate")) < minimum) {
+      setEarliest(minimum);
+      goTo(2);
+      throw new Error("Choose a date that meets the seven-day MYT lead time.");
+    }
+    if (step === 1) requestMenu(selections);
+    if (step === 2) requestOccasion(data, now);
+    if (step === 3) requestVenue(data);
+    if (step < 4) {
+      goTo(step + 1);
+      return;
+    }
+    if (step === 4) {
+      const normalizedPhone = internationalPhone(phone, country);
+      if (!normalizedPhone) throw new Error("Enter a valid contact phone number for the selected country code.");
+      data.set("phone", normalizedPhone);
+      const json = requestPayload(data, now, selections, referral.input().referralCode);
+      commands.clearNotice();
+      setReview(json);
+      setStep(5);
+      return;
+    }
+    if (!review) return;
+    const { referralCode } = review;
+    try {
+      if (referral.input().referralCode !== referralCode) throw new Error("Your referral changed. Review it before sending.");
+    } catch (error) {
+      goTo(4);
+      throw error;
+    }
+    const mutation = prepareMutation({ path: "events", json: review });
+    try {
+      sessionStorage.setItem(storageKey, recoveryValue(mutation.key, referralCode));
+    } catch {
+      // If storage is unavailable, retry remains available on this page.
+    }
+    commands.send<EventBooking>(mutation, result => open(result.id, referralCode), {
+      refresh: false,
+      rejected: clearSavedKey,
+      recover: async () => {
+        const id = await requestOutcome(mutation.key);
+        return id ? open(id, referralCode) : undefined;
+      },
+    });
+  }
+
   return <>
     <EventFeedback commands={commands} />
     {!ready && <LoadingToast>Checking for an earlier request…</LoadingToast>}
@@ -114,33 +180,21 @@ export function EventRequestForm({ session, minimumDate }: { session: Session; m
           setNoOutcome(false);
         }}>Start a new request</button>
       </div>}
-    </section> : ready && <><p className="event-request-required">All fields are required unless marked optional.</p><div className="event-request-layout"><EventForm commands={commands} legend="Catering request" submit="Send catering request" className="event-request-form"
-      submitHint="We’ll review your details before sending a quote. You can follow your request in Your events."
-      onSubmit={data => {
-        const normalizedPhone = internationalPhone(phone, country);
-        if (!normalizedPhone) throw new Error("Enter a valid contact phone number for the selected country code.");
-        data.set("phone", normalizedPhone);
-        const { referralCode } = referral.input();
-        const json = requestPayload(data, new Date(), selections, referralCode);
-        const mutation = prepareMutation({ path: "events", json });
-        try {
-          sessionStorage.setItem(storageKey, recoveryValue(mutation.key, referralCode));
-        } catch {
-          // If storage is unavailable, retry remains available on this page.
-        }
-        commands.send<EventBooking>(mutation, result => open(result.id, referralCode), {
-          refresh: false,
-          rejected: clearSavedKey,
-          recover: async () => {
-            const id = await requestOutcome(mutation.key);
-            return id ? open(id, referralCode) : undefined;
-          },
-        });
-      }}>
-      <CateringCataloguePicker selections={selections} onChange={setSelections} />
-      <EventRequestFields minimumDate={minimumDate} country={country} onCountryChange={setCountry} phone={phone} onPhoneChange={setPhone} />
-      <div className="event-request-card"><ReferralField referral={referral} disabled={commands.locked} /></div>
-    </EventForm><EventRequestGuide /></div></>}
+    </section> : ready && <>
+      <StageProgress label="Catering progress" steps={requestSteps} current={step} onBack={goTo} locked={commands.locked} />
+      <div className="event-request-layout">
+        <EventForm commands={commands} legend="Catering request" className="event-request-form"
+          submit={step === 5 ? "Send catering request" : step === 4 ? "Review request" : "Continue"}
+          onBack={step > 1 ? () => goTo(step - 1) : undefined} onSubmit={advance}>
+          <div hidden={step !== 1}><CateringCataloguePicker selections={selections} onChange={setSelections} /></div>
+          {step >= 2 && step <= 4 && <p className="event-request-required">All fields are required unless marked optional.</p>}
+          <EventRequestFields current={step} minimumDate={earliest} country={country} onCountryChange={setCountry} phone={phone} onPhoneChange={setPhone} />
+          <div hidden={step !== 4} className="event-request-card"><ReferralField referral={referral} disabled={commands.locked} /></div>
+          {review && <EventRequestReview request={review} selections={selections} />}
+        </EventForm>
+        <EventRequestGuide />
+      </div>
+    </>}
   </>;
 }
 

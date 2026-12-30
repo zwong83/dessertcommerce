@@ -19,7 +19,11 @@
 .customer-shop-page .shop-product-description { margin-top: .75rem; }
 .customer-shop-page .shop-offerings { margin-top: auto; padding-top: 1rem; }
 .customer-shop-page .shop-offerings > li:last-child { padding-bottom: 0; }
-.customer-shop-page .variant-actions button { width: 100%; }
+.customer-shop-page .variant-actions { display: grid; gap: .8rem; }
+.shop-offerings strong + .variant-actions { margin-top: .5rem; }
+.customer-shop-page .cart-quantity { grid-template-columns: repeat(3, 2.75rem); }
+.customer-shop-page .cart-quantity button { width: 100%; }
+.customer-shop-page .variant-actions > button { width: 100%; font-variant-numeric: tabular-nums; }
 
 .shop-product-description {
   color: var(--muted);
@@ -40,17 +44,15 @@
 
 .shop-offering-price {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: .25rem .75rem;
+  gap: .5rem;
 }
 
 .shop-offering-price .price {
   font-size: 1.2rem;
-}
-
-.shop-offering-price small {
-  font-size: .8rem;
-  font-weight: 400;
+  display: flex;
+  align-items: center;
+  min-height: var(--field-size);
 }

@@ -4,7 +4,7 @@ import { useLoadingToast } from "@/ui/loading-toast";
 
 import type { CountryCode } from "libphonenumber-js";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { replaceSession } from "./session-navigation";
 import { type FormEvent, useEffect, useState } from "react";
 import { AccountPhone, internationalPhone } from "./account-phone";
 import { authPost } from "./auth-api";
@@ -17,7 +17,6 @@ import { SignIn } from "./sign-in";
 type View = "login" | "code";
 
 export function MerchantAccess({ codeAuthenticationEnabled }: { codeAuthenticationEnabled: boolean }) {
-  const router = useRouter();
   const [view, setView] = useState<View>("login");
   const [country, setCountry] = useState<CountryCode>("MY");
   const [phone, setPhone] = useState("");
@@ -72,8 +71,7 @@ export function MerchantAccess({ codeAuthenticationEnabled }: { codeAuthenticati
       } else {
         await authPost("admin/auth/password", { username: String(data.get("username")).trim(), password: data.get("password") });
       }
-      router.replace("/merchant");
-      router.refresh();
+      replaceSession("/merchant");
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "Please try again.");
     } finally {

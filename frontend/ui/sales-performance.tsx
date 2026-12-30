@@ -34,10 +34,12 @@ export function SalesFilters({ report, query, change }: {
   }
   return <section className="sg-filters" aria-label="Sales period">
     <div className="cc-row">
-      <div className="sg-periods" role="group" aria-label="Time interval">
-        {(Object.keys(intervals) as GrowthInterval[]).map(interval =>
-          <button type="button" key={interval} aria-pressed={query.interval === interval}
-            onClick={() => { if (query.interval !== interval) choose(interval); }}>{intervals[interval]}</button>)}
+      <div className="sales-period-field"><span>Time interval</span>
+        <div className="sg-periods" role="group" aria-label="Time interval">
+          {(Object.keys(intervals) as GrowthInterval[]).map(interval =>
+            <button type="button" key={interval} aria-pressed={query.interval === interval}
+              onClick={() => { if (query.interval !== interval) choose(interval); }}>{intervals[interval]}</button>)}
+        </div>
       </div>
       <label className="sg-compare-field"><span>Compare with</span>
         <Select aria-label="Compare with" value={query.comparison} onChange={e => change({ ...query, comparison: e.target.value as Comparison })}>

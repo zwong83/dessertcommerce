@@ -1,5 +1,7 @@
 "use client";
 
+import { StageProgress } from "./stage-progress";
+
 import Link from "next/link";
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ErrorMessage } from "./error-message";
@@ -47,25 +49,25 @@ export function ProductCategoryPicker({ value, categories, change, issue, disabl
   }
   return <div className="product-field wizard-category">
     <label htmlFor={id}>Category</label>
-    <div className="wizard-category-input"><Icon name="search" size={19} />
+    <div className="search-field"><Icon name="search" size={19} />
       <input id={id} role="combobox" value={value} maxLength={80} disabled={disabled} autoComplete="off"
-        placeholder="Search or enter a category" aria-expanded={open} aria-controls={`${id}-options`} aria-autocomplete="list"
+        placeholder="Find or add a category" aria-expanded={open} aria-controls={`${id}-options`} aria-autocomplete="list"
         aria-activedescendant={open && active >= 0 && active < options.length ? `${id}-option-${active}` : undefined}
         aria-invalid={!!issue} aria-describedby={`${id}-help`}
         onChange={event => { change(event.target.value); setOpen(true); setActive(-1); }} onKeyDown={keyDown}
         onFocus={() => setOpen(true)} onBlur={() => { setOpen(false); setActive(-1); }} />
       <Icon name="chevronDown" size={17} />
+      {open && <div className="wizard-category-popup">
+        {!matches.length && <p>{categories.length ? "No matching categories." : "No categories yet."} Enter a name to create one.</p>}
+        <ul id={`${id}-options`} role="listbox" aria-label="Categories">
+          {options.map((category, index) => <li key={`${category}-${index}`} id={`${id}-option-${index}`} role="option"
+            aria-selected={active === index} onMouseDown={event => event.preventDefault()}
+            onClick={() => choose(index)} onMouseEnter={() => setActive(index)}>
+            {isNew && index === options.length - 1 ? <>Create “{category}”<span>New category</span></> : category}
+          </li>)}
+        </ul>
+      </div>}
     </div>
-    {open && <div className="wizard-category-popup">
-      {!matches.length && <p>{categories.length ? "No matching categories." : "No categories yet."} Enter a name to create one.</p>}
-      <ul id={`${id}-options`} role="listbox" aria-label="Categories">
-        {options.map((category, index) => <li key={`${category}-${index}`} id={`${id}-option-${index}`} role="option"
-          aria-selected={active === index} onMouseDown={event => event.preventDefault()}
-          onClick={() => choose(index)} onMouseEnter={() => setActive(index)}>
-          {isNew && index === options.length - 1 ? <>Create “{category}”<span>New category</span></> : category}
-        </li>)}
-      </ul>
-    </div>}
     <p id={`${id}-help`} className={issue ? "product-field-error" : "product-field-help"}>{issue ?? "Choose an existing category, or type a new one."}</p>
   </div>;
 }
@@ -137,7 +139,6 @@ export function MerchantProductDraft(session: MerchantSession) {
   const [, repaint] = useState(0);
   const batch = useRef<ProductBatch | null>(null);
   const inFlight = useRef(false);
-  const heading = useRef<HTMLHeadingElement>(null);
   useLoadingToast(busy, batch.current?.publish ? "Publishing your products…" : "Saving your drafts…");
   useLoadingToast(categoriesLoading, "Loading categories…");
 
@@ -150,7 +151,6 @@ export function MerchantProductDraft(session: MerchantSession) {
       .finally(() => { if (!controller.signal.aborted) setCategoriesLoading(false); });
     return () => controller.abort();
   }, [loadAttempt]);
-  useEffect(() => { heading.current?.focus(); }, [step]);
   useEffect(() => {
     if (step === 4 || !(category || rows.some(row => row.name || row.price || row.file))) return;
     const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = true; };
@@ -196,14 +196,11 @@ export function MerchantProductDraft(session: MerchantSession) {
   const canCorrect = !!error && [400, 413, 415, 422].includes(error.status) && publishedCount === 0;
 
   return <div className="product-wizard">
-    <nav aria-label="Add product progress"><ol className="wizard-steps">{stepNames.map((name, index) => {
-      const target = (index + 1) as WizardStep;
-      return <li key={name} data-current={step === target} data-complete={step > target}>
-        <button type="button" disabled={!canReturnToStep(step, target, batchStarted)} aria-current={step === target ? "step" : undefined}
-          aria-label={`Step ${target}: ${name}${target < step && step !== 4 ? ". Go back" : ""}`} onClick={() => setStep(target)}>
-          <span className="wizard-step-number">{target}</span><span>{name}</span>
-        </button></li>;
-    })}</ol></nav>
+    <StageProgress label="Add product progress" steps={stepNames} current={step} locked={busy || batchStarted}
+      onBack={step === 4 ? undefined : target => {
+        const previous = target as WizardStep;
+        if (canReturnToStep(step, previous, batchStarted)) setStep(previous);
+      }} />
     {error && <ErrorMessage key={error.message} focus><p>{error.message}</p>
       {error.needsSignIn && <p><Link href="/merchant/login" target="_blank" rel="noopener">Sign in to the same merchant account</Link>, then retry.</p>}
     </ErrorMessage>}
@@ -212,7 +209,7 @@ export function MerchantProductDraft(session: MerchantSession) {
     {step < 3 && <form onSubmit={next} noValidate>
       <section className="surface wizard-stage" aria-labelledby="wizard-heading">
         <div className="wizard-stage-heading"><span className="product-section-icon"><Icon name={step === 1 ? "grid" : "cake"} size={24} /></span>
-          <div><p className="eyebrow">Step {step} of 4</p><h2 id="wizard-heading" ref={heading} tabIndex={-1}>{step === 1 ? "Choose a category" : "Add your products"}</h2>
+          <div><h2 id="wizard-heading">{step === 1 ? "Choose a category" : "Add your products"}</h2>
             <p>{step === 1 ? "Keep similar products together on your menu." : <>Everything in this batch belongs to <strong>{category}</strong>.</>}</p></div></div>
         {step === 1 ? <div className="wizard-category-stage">
           <ProductCategoryPicker value={category} categories={categories} issue={categoryIssue} change={value => { setCategory(value); setCategoryIssue(""); }} />
@@ -238,12 +235,14 @@ export function MerchantProductDraft(session: MerchantSession) {
       </section>
     </form>}
     {step === 3 && <section className="surface wizard-stage" aria-labelledby="wizard-heading">
-      <div className="wizard-stage-heading"><span className="product-section-icon"><Icon name="eye" size={24} /></span><div><p className="eyebrow">Step 3 of 4 · {category}</p>
-        <h2 id="wizard-heading" ref={heading} tabIndex={-1}>Review your products</h2><p>Check the details, then decide when customers can see them.</p></div></div>
+      <div className="wizard-stage-heading"><span className="product-section-icon"><Icon name="eye" size={24} /></span><div>
+        <h2 id="wizard-heading">Review your products</h2><p>Check your products in <strong>{category}</strong> before saving or publishing.</p></div></div>
       <div className="wizard-review-list">{rows.map(row => <article className="wizard-review-row" key={row.key}><ProductPhotoPreview file={row.file} name={row.name} />
         <div className="wizard-review-copy"><h3>{row.name}</h3><p>{row.description || "No description"}</p><div className="wizard-review-meta"><span>Normal minimum: 1</span><span>{row.cateringEnabled ? `Catering minimum: ${row.cateringMinQuantity}` : "Not included in catering"}</span></div></div>
-        <strong className="wizard-review-price">RM {Number(row.price).toFixed(2)}</strong></article>)}</div>
-      {batchStarted && <div className="wizard-save-progress" role="status"><strong>{preparedCount} / {rows.length} drafts saved{batch.current?.publish ? ` · ${publishedCount} / ${rows.length} published` : ""}</strong>
+        <strong className="wizard-review-price"><small>Unit price</small> RM {Number(row.price).toFixed(2)}</strong></article>)}</div>
+      {batchStarted && <div className="wizard-save-progress" role="status">
+        <progress aria-label="Saving products" value={preparedCount + publishedCount} max={rows.length * (batch.current?.publish ? 2 : 1)} />
+        <strong>{preparedCount} / {rows.length} drafts saved{batch.current?.publish ? ` · ${publishedCount} / ${rows.length} published` : ""}</strong>
         {error && <><p>{publishedCount ? "Some products are already visible. Retry to finish publishing the remaining products." : "Your progress is kept here. Retry to continue without creating duplicate products."}</p>
           {canCorrect && <button type="button" className="button-secondary" onClick={() => { setBatchStarted(false); setError(null); setStep(2); }}>Correct product details</button>}
           <ul>{batch.current?.entries.filter(entry => entry.product).map(entry => <li key={entry.row.key}><Link href={productPagePath(entry.product!.id)} target="_blank" rel="noopener">Open {entry.row.name}</Link></li>)}</ul></>}
@@ -253,8 +252,8 @@ export function MerchantProductDraft(session: MerchantSession) {
           <button type="button" onClick={() => void save(true)}>Publish products<Icon name="arrow" size={17} /></button></> : <button type="button" disabled={busy} onClick={() => void save(batch.current!.publish)}>{busy ? "Saving…" : "Retry and continue"}</button>}</div></div>
     </section>}
     {step === 4 && <section className="surface wizard-stage wizard-complete" aria-labelledby="wizard-heading">
-      <span className="wizard-success-icon"><Icon name="check" size={34} /></span><p className="eyebrow">Step 4 of 4 · Complete</p>
-      <h2 id="wizard-heading" ref={heading} tabIndex={-1}>{batch.current?.publish ? "Products published successfully" : "Drafts saved successfully"}</h2>
+      <span className="wizard-success-icon"><Icon name="check" size={34} /></span>
+      <h2 id="wizard-heading">{batch.current?.publish ? "Products published successfully" : "Drafts saved successfully"}</h2>
       <p>{rows.length} product{rows.length === 1 ? "" : "s"} in <strong>{category}</strong>. {batch.current?.publish ? "Customers can now find them in the shop. Products included in catering also appear in the catering menu." : "They are private until you publish them."}</p>
       <div className="wizard-complete-links"><Link className="button" href={cataloguePath}>View your products<Icon name="arrow" size={17} /></Link>
         <button className="button-secondary" type="button" onClick={() => { batch.current = null; setBatchStarted(false); setRows([emptyProduct(crypto.randomUUID())]); setCategory(""); setStep(1); setLoadAttempt(value => value + 1); }}>Add more products</button></div>

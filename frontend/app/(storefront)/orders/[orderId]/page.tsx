@@ -1,4 +1,4 @@
-import Link from "next/link";
+import { RecordNav } from "@/ui/record-nav";
 import { notFound } from "next/navigation";
 import { readBackend, type BackendRead } from "@/server/http/backend-client";
 import { requirePageSession } from "@/server/http/page-session";
@@ -20,9 +20,11 @@ export default async function OrderPage({ params }: { params: Promise<{ orderId:
   }
 
   return (
-    <main>
-      <nav aria-label="Orders"><Link href="/orders">Your orders</Link> · <Link href="/shop">Shop</Link></nav>
-      <h1>Order {order.number}</h1>
+    <main className="record-page">
+      <RecordNav back={{ href: "/orders", label: "Back to orders" }}
+        related={{ href: "/shop", label: "Shop", icon: "cake" }} />
+      <h1>Order details</h1>
+      <p className="record-reference"><strong>Order number</strong> {order.number}</p>
       <OrderDetails order={order} contactPhone={order.phone} />
       <CustomerOrder key={accountId + ":" + order.id} order={order} session={{ accountId, role, csrfToken }}
         whatsApp={whatsAppLink(process.env.SWEETCOMMERCE_WHATSAPP_URL)} />

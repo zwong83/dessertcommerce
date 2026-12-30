@@ -58,9 +58,9 @@ export function SalesBreakdown({ statement }: Person) {
   const columns = ["Reference", "Completed (MYT)", "Sales", "Delivery", "Eligible", "Status"];
   return <section className="cc-card">
     <div className="cc-row"><h2>Sales breakdown</h2>
-      <Select className="cc-filter-select" aria-label="Filter sales" value={filter} onChange={e => setFilter(e.target.value)}>
+      <label className="report-filter">Filter sales by order type<Select className="cc-filter-select" aria-label="Filter sales by order type" value={filter} onChange={e => setFilter(e.target.value)}>
         <option value="ALL">All</option><option value="STANDARD">Normal orders</option><option value="CATERING">Catering</option>
-      </Select>
+      </Select></label>
     </div>
     {rows.length ? <table className="cc-table">
       <thead><tr>{columns.map(name => <th scope="col" key={name}>{name}</th>)}</tr></thead>

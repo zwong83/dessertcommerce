@@ -1,5 +1,6 @@
 "use client";
 
+import { RecordFacts } from "./record-facts";
 import { useLoadingToast } from "@/ui/loading-toast";
 
 import { ErrorMessage } from "./error-message";
@@ -190,7 +191,7 @@ function CasePanel({ review, commands, proofs }: { review: Review; commands: Sta
       <h2>Reconciliation cases</h2>
       {!cases.length && <p>No recent cases.</p>}
       <ul className="item-list">{cases.map(item => <li key={item.id}>
-        <strong>{label(item.reason)}</strong> · {label(item.state)} · Opened <Time at={item.openedAt} />
+        <RecordFacts items={[["Reason", label(item.reason)], ["Case status", label(item.state)], ["Opened", <Time at={item.openedAt} />]]} />
         {item.proofId && <p>Linked to submitted proof.</p>}
       </li>)}</ul>
       {charge.allowedActions.includes("OPEN_SETTLEMENT_CASE") && <CommandForm commands={commands} legend="Open a reconciliation case" submit="Open case"
@@ -283,10 +284,10 @@ function RefundPanel({ review, commands }: { review: Review; commands: StandardC
   return (
     <section aria-label="Refund review">
       <h2>Refunds</h2>
-      <p>Available to reserve {money(charge.refundableMinor)}. Reserve against a receipt before paying out manually.</p>
+      <p><strong>Available to reserve</strong> {money(charge.refundableMinor)}. Reserve against a receipt before paying out manually.</p>
       {!refundIntents.length && <p>No recent refund intents.</p>}
       <ul className="item-list">{refundIntents.map(intent => <li key={intent.id}>
-        <p><strong>{money(intent.amountMinor)} · {label(intent.state)}</strong> · <Time at={intent.updatedAt} /></p>
+        <RecordFacts items={[["Refund amount", money(intent.amountMinor)], ["Refund status", label(intent.state)], ["Updated", <Time at={intent.updatedAt} />]]} />
         {intent.state === "UNCERTAIN" && <p>Funds stay reserved. Verify the payout outcome before taking further action.</p>}
         {(intent.state === "RESERVED" || intent.state === "UNCERTAIN") && <RefundDisposition intent={intent} review={review} commands={commands} />}
       </li>)}</ul>
@@ -322,7 +323,7 @@ export function MerchantSettlement({ review, proofs, session, cashPickup }: { re
         <h2>Payment proofs</h2>
         {!proofs.length && <p>No proofs on this page.</p>}
         <ul className="item-list">{proofs.map(proof => <li key={proof.id}>
-          <p><strong>{label(proof.state)}</strong> · {label(proof.reviewDisposition)} · <Time at={proof.receivedAt} /></p>
+          <RecordFacts items={[["Proof status", label(proof.state)], ["Review decision", label(proof.reviewDisposition)], ["Received", <Time at={proof.receivedAt} />]]} />
           <ProofDownload proof={proof} />
         </li>)}</ul>
         <ProofDecision review={review} proofs={linkedProofs} commands={commands} />
@@ -330,7 +331,7 @@ export function MerchantSettlement({ review, proofs, session, cashPickup }: { re
       <section aria-label="Verified receipts">
         <h2>Verified receipts</h2>
         {!recentReceipts.length && <p>No verified receipts.</p>}
-        <ul className="item-list">{recentReceipts.map(item => <li key={item.id}>{money(item.amountMinor)} · <Time at={item.occurredAt} /></li>)}</ul>
+        <ul className="item-list">{recentReceipts.map(item => <li key={item.id}><RecordFacts items={[["Amount received", money(item.amountMinor)], ["Received", <Time at={item.occurredAt} />]]} /></li>)}</ul>
         {cashPickup ? <p>Record Cash collection with actual pickup on the order.</p> : <VerifiedReceipt review={review} proofs={linkedProofs} commands={commands} />}
       </section>
       <CasePanel review={review} proofs={linkedProofs} commands={commands} />

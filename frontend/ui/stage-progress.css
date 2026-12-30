@@ -1,0 +1,107 @@
+/* Quantities use the same track and fill as the checkout stage line. */
+progress, meter {
+  -webkit-appearance: none;
+  appearance: none;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  height: .5rem;
+  overflow: hidden;
+  border: 0;
+  border-radius: 1rem;
+  background: var(--line);
+  color: var(--ink);
+}
+progress::-webkit-progress-bar { background: var(--line); }
+meter::-webkit-meter-bar { border: 0; background: var(--line); }
+progress::-webkit-progress-value { background: var(--ink); border-radius: 1rem; }
+meter::-webkit-meter-optimum-value { background: var(--ink); border-radius: 1rem; }
+progress::-moz-progress-bar { background: var(--ink); border-radius: 1rem; }
+meter::-moz-meter-bar { background: var(--ink); border-radius: 1rem; }
+@media (prefers-reduced-motion: no-preference) {
+  progress::-webkit-progress-value { transition: width 420ms ease-in-out; }
+  meter::-webkit-meter-optimum-value { transition: width 420ms ease-in-out; }
+}
+.stage-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .8rem;
+}
+.stage-heading h1 { font-size: clamp(2rem, 3.5vw, 3.15rem); }
+.stage-heading a {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  min-height: 44px;
+  font-size: .9rem;
+  font-weight: 650;
+  text-decoration: none;
+}
+.stage-heading a:hover { text-decoration: underline; }
+.stage-heading svg { transform: rotate(180deg); }
+.stage-progress {
+  --stage-size: 2.125rem;
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(var(--stages), minmax(0, 1fr));
+  list-style: none;
+  padding: 0;
+  width: 100%;
+  max-width: min(64rem, calc(20rem * var(--stages)));
+  margin: 1rem auto 1.4rem;
+  scroll-margin-top: 1.5rem;
+}
+.stage-progress:focus { outline: none; }
+.stage-progress::before, .stage-progress::after {
+  content: "";
+  position: absolute;
+  inset: calc(var(--stage-size) / 2 - 2px) calc(50% / var(--stages)) auto;
+  height: 4px;
+  border-radius: 4px;
+  background: var(--line);
+}
+.stage-progress::after {
+  background: var(--ink);
+  transform-origin: left;
+  transform: scaleX(var(--completion));
+  transition: transform 420ms ease-in-out;
+}
+.stage-progress li { position: relative; z-index: 1; text-align: center; }
+.stage-progress li > :is(button, div) {
+  display: inline-flex;
+  vertical-align: top;
+  flex-direction: column;
+  align-items: center;
+  gap: .45rem;
+  min-width: 44px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: 650 clamp(.75rem, 3.3vw, .87rem)/1.35 system-ui, sans-serif;
+  color: var(--muted);
+}
+.stage-progress li button:hover:not(:disabled) { background: transparent; text-decoration: underline; }
+.stage-progress span {
+  display: grid;
+  place-items: center;
+  width: var(--stage-size);
+  height: var(--stage-size);
+  border: 1px solid var(--line);
+  background: var(--paper);
+  border-radius: 50%;
+  box-shadow: 0 0 0 4px var(--cream);
+  font-size: 1rem;
+  font-weight: 750;
+  transition: color 280ms, background-color 280ms, box-shadow 280ms;
+}
+.stage-progress [aria-current] > div { color: var(--ink); }
+.stage-progress [aria-current] span { color: var(--paper); background: var(--ink); box-shadow: 0 0 0 4px var(--blush); border-color: var(--ink); }
+.stage-progress [data-complete="true"] span { background: var(--accent); color: var(--ink); }
+@media (prefers-reduced-motion: reduce) {
+  .stage-progress::after, .stage-progress span { transition: none; }
+}

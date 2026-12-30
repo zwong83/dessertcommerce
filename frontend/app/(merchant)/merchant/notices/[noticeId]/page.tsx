@@ -5,8 +5,9 @@ import { requirePageSession } from "@/server/http/page-session";
 import { ApiProblem } from "@/server/http/problem";
 import type { EventRead } from "@/ui/event-model";
 import { NoticeResolution } from "@/ui/event-notice";
-import { Time } from "@/ui/order-details";
-import { label, uuid } from "@/ui/standard-model";
+import { Icon } from "@/ui/icons";
+import { uuid } from "@/ui/standard-model";
+import "./notice.css";
 
 export default async function MerchantNoticePage({ params }: { params: Promise<{ noticeId: string }> }) {
   const { accountId, role, csrfToken } = await requirePageSession("ADMIN");
@@ -18,21 +19,14 @@ export default async function MerchantNoticePage({ params }: { params: Promise<{
   });
   const sourceHref = notice.sourceType === "EVENT" ? "/merchant/events/" + notice.sourceId
     : notice.sourceType === "ORDER" ? "/merchant/orders/" + notice.sourceId : "/merchant/work";
-  const sourceLabel = notice.sourceType === "WORK" ? "Work queue" : "Open related " + notice.sourceType.toLowerCase();
+  const sourceLabel = { ORDER: "View order", EVENT: "View catering event", WORK: "View work queue" }[notice.sourceType];
 
-  return <main>
-    <nav aria-label="Merchant"><Link href="/merchant/work?kind=NOTICE">Notice work</Link> · <Link href={sourceHref}>{sourceLabel}</Link></nav>
-    <h1>Notice delivery</h1>
-    <h2>{label(notice.milestone)}</h2>
-    <p role="status">{label(notice.status)} · Recipient {label(notice.recipientRole).toLowerCase()}</p>
-    <p>{notice.safeNextAction}</p>
-    {notice.resolvedAt && <p>Follow-up recorded <Time at={notice.resolvedAt} /></p>}
-    <h2>Delivery attempts</h2>
-    {notice.attempts.length ? <ol className="item-list">{notice.attempts.map(attempt => <li key={attempt.attempt}>
-      <h3>Attempt {attempt.attempt}</h3>
-      <p>{attempt.channel === "WHATSAPP" ? "WhatsApp" : attempt.channel === "SMS" ? "SMS" : "Email"} · {label(attempt.outcome)} · <Time at={attempt.at} /></p>
-      {attempt.safeReason && <p>{attempt.safeReason}</p>}
-    </li>)}</ol> : <p>No delivery attempts recorded.</p>}
+  return <main className="notice-page">
+    <Link className="notice-back" href="/merchant/work?kind=NOTICE"><Icon name="arrow" size={17} /> Back to notices</Link>
+    <header className="notice-heading">
+      <h1>Notice delivery</h1>
+      <Link className="button button-secondary" href={sourceHref}>{sourceLabel} <Icon name="arrow" size={17} /></Link>
+    </header>
     <NoticeResolution key={accountId + ":" + notice.noticeId} notice={notice} session={{ accountId, role, csrfToken }} />
   </main>;
 }

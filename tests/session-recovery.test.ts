@@ -3,6 +3,25 @@ import test from "node:test";
 import { GET as recover } from "../frontend/app/session/recover/route";
 import { loginUrl, recoveryUrl, sessionEnded } from "../frontend/session-recovery";
 import { sessionFetch } from "../frontend/ui/session-fetch";
+import { replaceSession, watchSessionChange } from "../frontend/ui/session-navigation";
+
+test("logout clears the initiating tab once and only tells peer tabs to reload", { timeout: 3000 }, async t => {
+  const actions: string[] = [];
+  const location = { reload: () => actions.push("reload"), replace: (to: string) => actions.push(to) };
+  const tab = Object.assign(new EventTarget(), { location });
+  Object.defineProperty(globalThis, "window", { value: tab, configurable: true });
+  const stop = watchSessionChange(() => actions.push("clear"));
+  const peer = new BroadcastChannel("sweetcommerce.sessionChanged");
+  t.after(() => {
+    stop();
+    peer.close();
+    Reflect.deleteProperty(globalThis, "window");
+  });
+  const received = new Promise<unknown>(resolve => { peer.onmessage = event => resolve(event.data); });
+  replaceSession("/login");
+  assert.equal(await received, "changed");
+  assert.deepEqual(actions, ["clear", "/login"]);
+});
 
 test("session recovery preserves approved customer destinations and separates staff login", () => {
   assert.equal(loginUrl("CUSTOMER"), "/login");

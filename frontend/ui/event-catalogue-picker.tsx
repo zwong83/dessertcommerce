@@ -69,14 +69,13 @@ export function CateringCataloguePicker({ selections, onChange }: {
   return <section className="event-request-card catering-picker" aria-labelledby="catering-menu-title">
     <header className="event-request-card-heading">
       <span className="event-request-number" aria-hidden="true"><Icon name="cake" size={19} /></span>
-      <div><h2 id="catering-menu-title">Build your catering menu</h2><p>Choose from our shop catalogue, with catering quantities for your gathering.</p></div>
+      <div><h2 id="catering-menu-title">Choose your menu</h2><p>Add products in the quantities shown or continue without items for a custom menu.</p></div>
     </header>
-    <p className="event-request-help">Each product has its own minimum quantity. You can also leave this section empty and request a custom menu below.</p>
-    {failure && <><ErrorMessage key={attempt}>{failure}</ErrorMessage><div className="catering-catalogue-unavailable"><p>Products could not be loaded. Your event details are still available below.</p><button type="button" className="button-secondary" onClick={() => setAttempt(value => value + 1)}>Try loading products again</button></div></>}
+    {failure && <><ErrorMessage key={attempt}>{failure}</ErrorMessage><div className="catering-catalogue-unavailable"><p>Products could not be loaded. You can still continue with a custom menu.</p><button type="button" className="button-secondary" onClick={() => setAttempt(value => value + 1)}>Try loading products again</button></div></>}
     {!failure && !loading && <>
       {products.length ? <>
         <label className="catering-search" htmlFor="catering-product-search">Find a product
-          <span><Icon name="search" size={18} /><input id="catering-product-search" type="search" value={search} onChange={event => { setSearch(event.target.value); setVisibleCount(pageSize); }} placeholder="Search products or categories" /></span>
+          <span className="search-field"><Icon name="search" size={18} /><input id="catering-product-search" type="search" onKeyDown={event => { if (event.key === "Enter") event.preventDefault(); }} value={search} onChange={event => { setSearch(event.target.value); setVisibleCount(pageSize); }} placeholder="Product or category" /></span>
         </label>
         <p className="catering-result-count" role="status">{results.length} {results.length === 1 ? "product" : "products"}{search.trim() ? " matching your search" : " available"}</p>
         <ul className="catering-product-list">
@@ -91,7 +90,7 @@ export function CateringCataloguePicker({ selections, onChange }: {
         </ul>
         {!results.length && <p className="catering-empty">No products match this search. Try another name or category.</p>}
         {visibleCount < results.length && <button type="button" className="button-quiet catering-show-more" onClick={() => setVisibleCount(count => count + pageSize)}>Show more products</button>}
-      </> : <p className="catering-empty">Our catering catalogue is being prepared. Tell us about your preferred menu in the details below.</p>}
+      </> : <p className="catering-empty">Our catering catalogue is being prepared. Tell us about your preferred menu in the next step.</p>}
     </>}
     {selections.length > 0 && <div className="catering-selection">
       <div className="catering-selection-heading"><h3>Your menu</h3><span>{selections.length} selected</span></div>

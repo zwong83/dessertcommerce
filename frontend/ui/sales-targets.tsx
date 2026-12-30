@@ -1,3 +1,4 @@
+import { RecordFacts } from "./record-facts";
 import { useState, type FormEvent } from "react";
 import { monthFields } from "./commission-actions";
 import { money, monthName } from "./commission-model";
@@ -46,7 +47,7 @@ function TargetSchedule({ person, month, admin, csrfToken, refresh, pending }: O
 
   return <section className="cc-card">
     <h2>{admin ? "Set a monthly target" : "My target schedule"}</h2>
-    <p>{person.displayName} · {person.code}</p>
+    <RecordFacts items={[["Salesperson", person.displayName], ["Referral code", person.code]]} />
     {person.targets.map(target => <div key={target.month} className="cc-row cc-line">
       From {monthName(target.month)}<strong>{target.amountMinor ? money(target.amountMinor) : "No target"}</strong>
     </div>)}

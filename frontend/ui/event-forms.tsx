@@ -102,7 +102,7 @@ export function useEventCommands(session: Session) {
   return {
     busy: sending || refreshing, locked: sending || refreshing || !!pending, notice,
     login: loginUrl(session.role),
-    json, send, showError, refresh, retry: pending ? () => void execute(pending, true) : undefined,
+    json, send, showError, clearNotice: () => setNotice(undefined), refresh, retry: pending ? () => void execute(pending, true) : undefined,
   };
 }
 
@@ -127,12 +127,12 @@ export function EventFeedback({ commands }: { commands: EventCommands }) {
   </>;
 }
 
-export function EventForm({ commands, legend, submit, children, onSubmit, className, submitHint }: {
+export function EventForm({ commands, legend, submit, children, onSubmit, className, onBack }: {
   commands: EventCommands;
   legend: string;
   submit: string;
   className?: string;
-  submitHint?: string;
+  onBack?: () => void;
   children: ReactNode;
   onSubmit: (data: FormData, form: HTMLFormElement) => void;
 }) {
@@ -149,10 +149,10 @@ export function EventForm({ commands, legend, submit, children, onSubmit, classN
     <fieldset className="surface" disabled={commands.locked} style={{ minWidth: 0, width: "100%" }}>
       <legend>{legend}</legend>
       {children}
-      {submitHint ? <div className="event-request-submit">
-        <p><button type="submit">{commands.busy ? "Working…" : submit}</button></p>
-        <p>{submitHint}</p>
-      </div> : <p><button type="submit">{commands.busy ? "Working…" : submit}</button></p>}
+      <p className="event-form-actions">
+        {onBack && <button type="button" className="button-secondary" onClick={onBack}>Back</button>}
+        <button type="submit">{commands.busy ? "Working…" : submit}</button>
+      </p>
     </fieldset>
   </form>;
 }

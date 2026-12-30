@@ -96,7 +96,7 @@ export function CountryCodePicker({ value, onChange }: {
       <Icon name="chevronDown" size={16} />
     </button>
     {open && <div className="country-picker-panel" id={id + "-panel"}>
-      <div className="country-picker-search">
+      <div className="search-field country-picker-search">
         <Icon name="search" size={17} />
         <input ref={search} type="text" role="combobox" aria-label="Search countries and calling codes"
           placeholder="Search country or code" autoComplete="off" spellCheck={false} value={query}

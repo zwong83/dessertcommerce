@@ -21,6 +21,29 @@ test("six units of two selections count as two cart items", () => {
   assert.doesNotMatch(html, /Cart updated|Updating cart/);
 });
 
+test("an old session cannot publish a late cart result, retry or send a queued quantity", async () => {
+  for (const fails of [false, true]) {
+    const controller = new AbortController();
+    const calls: string[] = [];
+    let finish!: () => void;
+    const barrier = new Promise<void>(resolve => { finish = resolve; });
+    const edit = cartQueue(cart, async id => {
+      calls.push("write " + id);
+      await barrier;
+      if (fails) throw new Error("aborted");
+      return { cart, conflict: false };
+    }, async () => { calls.push("reload"); return cart; }, (_, saving) => {
+      calls.push(saving ? "preview" : "saved");
+    });
+    const first = edit("a", 7, controller.signal);
+    await edit("b", 2, controller.signal);
+    controller.abort();
+    finish();
+    await first;
+    assert.deepEqual(calls, ["preview", "write a", "preview"]);
+  }
+});
+
 test("rapid taps keep the latest quantities and serialize writes across different items", async () => {
   const writes: [string, number, number][] = [];
   let saved = cart;
